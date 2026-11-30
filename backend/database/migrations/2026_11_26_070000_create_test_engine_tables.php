@@ -97,7 +97,7 @@ return new class extends Migration
             $table->timestamp('submitted_at')->nullable();
             $table->string('status')->default('in_progress');
             $table->timestamps();
-            $table->unique(['institution_id', 'test_id', 'student_id', 'started_at']);
+            $table->unique(['institution_id', 'test_id', 'student_id', 'started_at'], 'test_attempts_student_started_unique');
             $table->index(['institution_id', 'student_id', 'status']);
         });
 
@@ -140,7 +140,7 @@ return new class extends Migration
             $table->decimal('score', 8, 2);
             $table->unsignedInteger('rank');
             $table->timestamps();
-            $table->unique(['institution_id', 'student_id', 'period', 'period_start']);
+            $table->unique(['institution_id', 'student_id', 'period', 'period_start'], 'ranking_snapshots_period_unique');
         });
 
         Schema::create('audit_logs', function (Blueprint $table) {

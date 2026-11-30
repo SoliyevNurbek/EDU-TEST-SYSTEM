@@ -21,6 +21,8 @@ async function login(page: Page, loginName: string, secret: string) {
   await page.getByLabel('Email yoki student raqami').fill(loginName)
   await page.getByLabel('Parol').fill(secret)
   await page.getByRole('button', { name: 'Kirish' }).click()
+  // Wait for the session to be established; navigating away earlier aborts the login request.
+  await expect(page).not.toHaveURL(/\/auth\/login/)
 }
 
 async function logout(page: Page) {

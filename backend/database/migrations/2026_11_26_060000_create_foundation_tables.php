@@ -99,7 +99,7 @@ return new class extends Migration
             $table->foreignId('academic_year_id')->constrained()->cascadeOnDelete();
             $table->string('status')->default('active');
             $table->timestamps();
-            $table->unique(['institution_id', 'student_id', 'academic_year_id']);
+            $table->unique(['institution_id', 'student_id', 'academic_year_id'], 'student_enrollments_student_year_unique');
         });
 
         Schema::create('teacher_assignments', function (Blueprint $table) {
@@ -109,7 +109,7 @@ return new class extends Migration
             $table->foreignId('subject_id')->constrained()->cascadeOnDelete();
             $table->foreignId('group_id')->nullable()->constrained()->cascadeOnDelete();
             $table->timestamps();
-            $table->unique(['institution_id', 'teacher_id', 'subject_id', 'group_id']);
+            $table->unique(['institution_id', 'teacher_id', 'subject_id', 'group_id'], 'teacher_assignments_scope_unique');
         });
     }
 
