@@ -1,0 +1,633 @@
+openapi: 3.1.0
+info:
+  title: EDU Test System API
+  version: 1.1.0
+  description: |
+    REST API for the EDU Test multi-tenant education platform. Contract version 1.1.0 (additive over 1.0.0).
+
+    **Authentication** — Sanctum SPA cookies. The SPA calls `GET /sanctum/csrf-cookie`,
+    then `POST /api/v1/auth/login`; following requests send the session cookie and the
+    `X-XSRF-TOKEN` header (axios does this automatically with `withCredentials`).
+
+    **Tenancy** — the institution is always taken from the authenticated user, never
+    from the request. Records of another institution answer `404`.
+
+    **Lists** — `?search=`, `?filter[key]=value`, `?sort=column` or `?sort=-column`,
+    `?page=`, `?per_page=` (max 100). Paginated responses contain `data`, `links`, `meta`.
+
+    **Errors** — `{ "message": string, "errors"?: { field: string[] } }` with
+    401 (unauthenticated), 403 (forbidden), 404 (not found or other tenant),
+    409 (conflict), 419 (CSRF token mismatch), 422 (validation), 429 (rate limited).
+
+    **Plan limits** — creating students, teachers, groups or tests, uploading images and
+    using plan features answer `422` with `errors.plan` when the institution's active
+    subscription does not allow it (no subscription, expired, limit reached, feature missing).
+servers:
+  - url: https://api.edutest.uz/api/v1
+  - url: http://localhost:8000/api/v1
+security:
+  - sessionCookie: []
+tags:
+  - name: Auth
+  - name: Superadmin
+  - name: Admin
+  - name: Teacher
+  - name: Student
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: edu-test-system-session
+  parameters:
+    Search: { name: search, in: query, schema: { type: string } }
+    Sort: { name: sort, in: query, schema: { type: string }, example: -created_at }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1 } }
+    PerPage: { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    Unauthenticated: { description: Not logged in, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Role or ownership check failed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Missing or belongs to another institution, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Validation: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/ValidationError' } } } }
+    NoContent: { description: Deleted }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties: { message: { type: string } }
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    PaginationMeta:
+      type: object
+      properties:
+        current_page: { type: integer }
+        last_page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+        from: { type: [integer, 'null'] }
+        to: { type: [integer, 'null'] }
+    Role: { type: string, enum: [superadmin, admin, teacher, student] }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        student_number: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        status: { type: string, enum: [active, disabled] }
+        role: { $ref: '#/components/schemas/Role' }
+        institution_id: { type: [integer, 'null'] }
+        institution: { type: [object, 'null'], properties: { id: { type: integer }, name: { type: string }, code: { type: string } } }
+        groups: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string }, enrollment_id: { type: integer } } } }
+        assignments: { type: array, items: { type: object } }
+        last_login_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    MemberInput:
+      type: object
+      required: [name, email]
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        student_number: { type: string, description: Required for students }
+        phone: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        password: { type: string, minLength: 8, description: Required on create }
+        group_id: { type: integer, description: Students only }
+    Institution:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        code: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        timezone: { type: string }
+        locale: { type: string, enum: [uz, ru, en] }
+        status: { type: string, enum: [active, suspended] }
+        users_count: { type: integer }
+        domains: { type: array, items: { $ref: '#/components/schemas/Domain' } }
+        active_subscription: { oneOf: [{ $ref: '#/components/schemas/Subscription' }, { type: 'null' }] }
+    Domain:
+      type: object
+      properties: { id: { type: integer }, domain: { type: string }, is_primary: { type: boolean }, verified_at: { type: [string, 'null'] } }
+    Plan:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        code: { type: string }
+        price: { type: number }
+        currency: { type: string }
+        billing_period: { type: string, enum: [monthly, yearly] }
+        max_students: { type: [integer, 'null'] }
+        max_teachers: { type: [integer, 'null'] }
+        max_groups: { type: [integer, 'null'] }
+        max_tests: { type: [integer, 'null'] }
+        storage_limit_mb: { type: [integer, 'null'] }
+        features: { type: array, items: { type: string, enum: [excel_import, pdf_reports, question_images, analytics] } }
+        is_active: { type: boolean }
+    Subscription:
+      type: object
+      properties:
+        id: { type: integer }
+        institution_id: { type: integer }
+        subscription_plan_id: { type: integer }
+        plan: { $ref: '#/components/schemas/Plan' }
+        status: { type: string, enum: [active, cancelled, expired] }
+        starts_at: { type: string, format: date }
+        ends_at: { type: [string, 'null'], format: date }
+    CatalogItem:
+      type: object
+      description: Direction, subject, academic year, group or question category.
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        code: { type: string }
+        institution_id: { type: integer }
+      additionalProperties: true
+    Option:
+      type: object
+      properties: { id: { type: integer }, text: { type: string }, is_correct: { type: boolean }, position: { type: integer } }
+    Question:
+      type: object
+      properties:
+        id: { type: integer }
+        subject_id: { type: integer }
+        category_id: { type: [integer, 'null'] }
+        prompt: { type: string }
+        type: { type: string, enum: [single_choice, multiple_choice, true_false] }
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        points: { type: integer }
+        explanation: { type: [string, 'null'] }
+        options: { type: array, items: { $ref: '#/components/schemas/Option' } }
+    QuestionInput:
+      type: object
+      required: [subject_id, prompt, type, difficulty, points, options]
+      properties:
+        subject_id: { type: integer }
+        category_id: { type: integer }
+        prompt: { type: string }
+        type: { type: string, enum: [single_choice, multiple_choice, true_false] }
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        points: { type: integer, minimum: 1, maximum: 100 }
+        explanation: { type: string }
+        options: { type: array, minItems: 2, maxItems: 10, items: { type: object, required: [text, is_correct], properties: { text: { type: string }, is_correct: { type: boolean } } } }
+    Test:
+      type: object
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        type: { type: string, enum: [weekly, monthly, midterm, final, practice] }
+        status: { type: string, enum: [draft, published, closed, archived] }
+        subject_id: { type: integer }
+        question_count: { type: integer }
+        duration_minutes: { type: integer }
+        attempt_limit: { type: integer }
+        pass_percentage: { type: integer }
+        starts_at: { type: [string, 'null'], format: date-time }
+        ends_at: { type: [string, 'null'], format: date-time }
+        randomize_questions: { type: boolean }
+        randomize_options: { type: boolean }
+        show_results: { type: boolean }
+        question_ids: { type: array, items: { type: integer } }
+        assignments: { type: array, items: { type: object } }
+        my_attempts_count: { type: integer }
+    TestInput:
+      type: object
+      required: [subject_id, title, type, question_count, duration_minutes, attempt_limit, pass_percentage, randomize_questions, randomize_options, show_results]
+      properties:
+        subject_id: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        type: { type: string, enum: [weekly, monthly, midterm, final, practice] }
+        question_count: { type: integer, description: Size of the random pool when question_ids is empty }
+        duration_minutes: { type: integer }
+        attempt_limit: { type: integer }
+        pass_percentage: { type: integer }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        randomize_questions: { type: boolean }
+        randomize_options: { type: boolean }
+        show_results: { type: boolean }
+        question_ids: { type: array, items: { type: integer } }
+    AttemptQuestion:
+      type: object
+      description: Snapshot question as shown to the student. Never contains correct answers.
+      properties:
+        question_id: { type: integer }
+        prompt: { type: string }
+        type: { type: string }
+        points: { type: integer }
+        image_url: { type: [string, 'null'], description: Authorized URL of the snapshot image }
+        options: { type: array, items: { type: object, properties: { id: { type: integer }, text: { type: string } } } }
+    Attempt:
+      type: object
+      properties:
+        id: { type: integer }
+        test_id: { type: integer }
+        status: { type: string, enum: [in_progress, submitted, expired] }
+        started_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        submitted_at: { type: [string, 'null'], format: date-time }
+        server_time: { type: string, format: date-time }
+        remaining_seconds: { type: integer, description: Authoritative server-side timer }
+        question_total: { type: integer }
+        questions: { type: array, items: { $ref: '#/components/schemas/AttemptQuestion' } }
+        answers: { type: object, additionalProperties: { type: array, items: { type: integer } }, description: question_id -> selected option ids }
+    Result:
+      type: object
+      properties:
+        id: { type: integer }
+        attempt_id: { type: integer }
+        test: { type: object, properties: { id: { type: integer }, title: { type: string }, pass_percentage: { type: integer } } }
+        student: { type: object, properties: { id: { type: integer }, name: { type: string }, student_number: { type: [string, 'null'] } } }
+        score: { type: number }
+        percentage: { type: number }
+        passed: { type: [boolean, 'null'] }
+        correct_answers: { type: integer }
+        incorrect_answers: { type: integer }
+        unanswered_answers: { type: integer }
+        elapsed_seconds: { type: integer }
+        submitted_at: { type: string, format: date-time }
+    RankingRow:
+      type: object
+      properties:
+        rank: { type: integer }
+        student_id: { type: integer }
+        name: { type: string }
+        group: { type: [string, 'null'] }
+        average_percentage: { type: number }
+        tests_taken: { type: integer }
+        total_score: { type: number }
+    ImportReport:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string }
+        status: { type: string, enum: [pending, queued, processing, completed, failed] }
+        file: { type: string }
+        total: { type: integer }
+        created: { type: integer }
+        failed: { type: integer }
+        errors: { type: array, items: { type: object, properties: { line: { type: integer }, errors: { type: array, items: { type: string } } } } }
+    Usage:
+      type: object
+      description: Plan usage (students, teachers, groups, tests, storage_mb) as { used, limit|null }
+      properties:
+        plan: { type: [object, 'null'] }
+        ends_at: { type: [string, 'null'], format: date }
+        features: { type: array, items: { type: string } }
+        limits: { type: object, additionalProperties: { type: object, properties: { used: { type: number }, limit: { type: [number, 'null'] } } } }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: integer }
+        institution_id: { type: [integer, 'null'] }
+        actor: { type: [object, 'null'] }
+        action: { type: string }
+        entity_type: { type: string }
+        entity_id: { type: [integer, 'null'] }
+        metadata: { type: [object, 'null'] }
+        ip_address: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+
+x-list: &list
+  parameters:
+    - $ref: '#/components/parameters/Search'
+    - $ref: '#/components/parameters/Sort'
+    - $ref: '#/components/parameters/Page'
+    - $ref: '#/components/parameters/PerPage'
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Log in with email or student number (rate limited 5/min)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [login, password], properties: { login: { type: string }, password: { type: string }, remember: { type: boolean } } }
+      responses:
+        '200': { description: Logged in, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { description: Too many attempts }
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Send a reset link (same answer for unknown emails)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string } } } } } }
+      responses: { '200': { description: Accepted } }
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [token, email, password, password_confirmation], properties: { token: { type: string }, email: { type: string }, password: { type: string }, password_confirmation: { type: string } } } } }
+      responses: { '200': { description: Password reset }, '422': { $ref: '#/components/responses/Validation' } }
+  /auth/me:
+    get:
+      tags: [Auth]
+      responses:
+        '200': { description: Current user, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/User' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/logout:
+    post: { tags: [Auth], responses: { '200': { description: Logged out } } }
+  /auth/profile:
+    put:
+      tags: [Auth]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, phone: { type: string } } } } } }
+      responses: { '200': { description: Updated user } }
+  /auth/password:
+    put:
+      tags: [Auth]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [current_password, password, password_confirmation], properties: { current_password: { type: string }, password: { type: string }, password_confirmation: { type: string } } } } } }
+      responses: { '200': { description: Changed }, '422': { $ref: '#/components/responses/Validation' } }
+
+  /notifications:
+    get: { tags: [Auth], summary: 'Own notifications, all roles (paginated, plus unread_count)', responses: { '200': { description: Notifications } } }
+  /notifications/read:
+    post: { tags: [Auth], summary: 'Mark all, or the given ids, as read', responses: { '200': { description: Marked } } }
+  /superadmin/announcements:
+    post: { tags: [Superadmin], summary: 'Announcement to all institutions or one (institution_id), optionally one role', responses: { '202': { description: '{ recipients }' } } }
+  /admin/announcements:
+    post: { tags: [Admin], summary: 'Announcement to own institution, optionally one role', responses: { '202': { description: '{ recipients }' } } }
+  /superadmin/dashboard: { get: { tags: [Superadmin], summary: Platform totals, responses: { '200': { description: Totals } } } }
+  /superadmin/analytics:
+    get:
+      tags: [Superadmin]
+      parameters: [{ name: days, in: query, schema: { type: integer, minimum: 7, maximum: 180 } }]
+      responses: { '200': { description: Daily results and top institutions } }
+  /superadmin/health: { get: { tags: [Superadmin], summary: 'Database, cache and queue checks', responses: { '200': { description: Healthy }, '503': { description: Degraded } } } }
+  /superadmin/audit-logs:
+    get:
+      tags: [Superadmin]
+      <<: *list
+      responses: { '200': { description: 'Paginated audit logs (filters institution_id, action, actor_id)' } }
+  /superadmin/settings/{group}:
+    parameters: [{ name: group, in: path, required: true, schema: { type: string, enum: [general, security] } }]
+    get: { tags: [Superadmin], responses: { '200': { description: Settings } } }
+    put: { tags: [Superadmin], responses: { '200': { description: Saved }, '422': { $ref: '#/components/responses/Validation' } } }
+  /superadmin/institutions:
+    get:
+      tags: [Superadmin]
+      <<: *list
+      responses: { '200': { description: Paginated institutions (filter status) } }
+    post:
+      tags: [Superadmin]
+      summary: Create an institution together with its first admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, code, admin]
+              properties:
+                name: { type: string }
+                code: { type: string }
+                email: { type: string }
+                phone: { type: string }
+                address: { type: string }
+                timezone: { type: string }
+                locale: { type: string }
+                admin: { type: object, required: [name, email, password], properties: { name: { type: string }, email: { type: string }, password: { type: string } } }
+      responses: { '201': { description: Created }, '422': { $ref: '#/components/responses/Validation' } }
+  /superadmin/institutions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Superadmin], responses: { '200': { description: 'Institution (data) with domains, subscription and plan usage (usage: Usage)' } } }
+    put: { tags: [Superadmin], responses: { '200': { description: Updated } } }
+    delete: { tags: [Superadmin], summary: Suspend and soft-delete, responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /superadmin/institutions/{id}/domains:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Superadmin], responses: { '200': { description: Domains } } }
+    post: { tags: [Superadmin], responses: { '201': { description: Added } } }
+  /superadmin/institutions/{id}/domains/{domain}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: domain, in: path, required: true, schema: { type: integer } }]
+    patch: { tags: [Superadmin], responses: { '200': { description: 'Updated (is_primary, verified)' } } }
+    delete: { tags: [Superadmin], responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /superadmin/subscription-plans:
+    get: { tags: [Superadmin], <<: *list, responses: { '200': { description: Plans } } }
+    post: { tags: [Superadmin], responses: { '201': { description: Created } } }
+  /superadmin/subscription-plans/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Superadmin], responses: { '200': { description: Plan } } }
+    put: { tags: [Superadmin], responses: { '200': { description: Updated } } }
+    delete: { tags: [Superadmin], responses: { '204': { $ref: '#/components/responses/NoContent' }, '409': { description: Plan in use } } }
+  /superadmin/subscriptions:
+    get: { tags: [Superadmin], <<: *list, responses: { '200': { description: 'Subscriptions (filters status, institution_id, subscription_plan_id)' } } }
+    post: { tags: [Superadmin], summary: Start a subscription (cancels the previous active one), responses: { '201': { description: Created } } }
+  /superadmin/subscriptions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put: { tags: [Superadmin], responses: { '200': { description: Updated status or end date } } }
+  /superadmin/users:
+    get: { tags: [Superadmin], <<: *list, responses: { '200': { description: 'All users (filters institution_id, status, role)' } } }
+  /superadmin/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    patch: { tags: [Superadmin], responses: { '200': { description: Status changed } } }
+
+  /admin/dashboard: { get: { tags: [Admin], responses: { '200': { description: Institution totals and 30-day trend } } } }
+  /admin/settings:
+    get: { tags: [Admin], responses: { '200': { description: Institution profile and settings } } }
+    put: { tags: [Admin], responses: { '200': { description: Saved } } }
+  /admin/audit-logs: { get: { tags: [Admin], <<: *list, responses: { '200': { description: Institution audit trail } } } }
+  /admin/students:
+    get: { tags: [Admin], <<: *list, responses: { '200': { description: 'Students (filters status, group_id)' } } }
+    post:
+      tags: [Admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MemberInput' } } } }
+      responses: { '201': { description: Created }, '422': { $ref: '#/components/responses/Validation' } }
+  /admin/students/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Admin], responses: { '200': { description: Student with recent results }, '404': { $ref: '#/components/responses/NotFound' } } }
+    put: { tags: [Admin], requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/MemberInput' } } } }, responses: { '200': { description: Updated } } }
+    delete: { tags: [Admin], summary: 'Deletes, or disables when the student has test history', responses: { '200': { description: Disabled }, '204': { $ref: '#/components/responses/NoContent' } } }
+  /admin/students/export: { get: { tags: [Admin], summary: 'XLSX export (plan feature excel_import)', responses: { '200': { description: XLSX file, content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: {} } } } } }
+  /admin/imports/{type}/template:
+    parameters: [{ name: type, in: path, required: true, schema: { type: string, enum: [students, teachers, groups] } }]
+    get: { tags: [Admin], summary: XLSX template (required columns end with *), responses: { '200': { description: XLSX file } } }
+  /admin/imports/{type}:
+    parameters: [{ name: type, in: path, required: true, schema: { type: string, enum: [students, teachers, groups] } }]
+    post:
+      tags: [Admin]
+      summary: 'All-or-nothing XLSX import; files over 300 rows are queued (202)'
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { file: { type: string, format: binary } } } } } }
+      responses:
+        '200': { description: Finished, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ImportReport' } } } } } }
+        '202': { description: 'Queued; poll GET /admin/imports/{id}' }
+        '422': { description: 'Invalid file, or errors.plan when the plan lacks excel_import' }
+  /admin/imports/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Admin], responses: { '200': { description: Import status and row-level report } } }
+  /admin/teachers:
+    get: { tags: [Admin], <<: *list, responses: { '200': { description: Teachers } } }
+    post: { tags: [Admin], requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/MemberInput' } } } }, responses: { '201': { description: Created } } }
+  /admin/teachers/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Admin], responses: { '200': { description: Teacher } } }
+    put: { tags: [Admin], responses: { '200': { description: Updated } } }
+    delete: { tags: [Admin], responses: { '200': { description: Disabled }, '204': { $ref: '#/components/responses/NoContent' } } }
+  /admin/teachers/{id}/assignments:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post: { tags: [Admin], summary: Assign subject (and optional group), responses: { '201': { description: Assigned } } }
+  /admin/teachers/{id}/assignments/{assignment}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: assignment, in: path, required: true, schema: { type: integer } }]
+    delete: { tags: [Admin], responses: { '200': { description: Removed } } }
+  /admin/directions: { get: { tags: [Admin], <<: *list, responses: { '200': { description: 'Directions (?all=1 for an unpaginated list)' } } }, post: { tags: [Admin], responses: { '201': { description: Created } } } }
+  /admin/directions/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Admin], responses: { '200': { description: Direction } } }, put: { tags: [Admin], responses: { '200': { description: Updated } } }, delete: { tags: [Admin], responses: { '204': { $ref: '#/components/responses/NoContent' } } } }
+  /admin/subjects: { get: { tags: [Admin], <<: *list, responses: { '200': { description: Subjects } } }, post: { tags: [Admin], responses: { '201': { description: Created } } } }
+  /admin/subjects/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Admin], responses: { '200': { description: Subject } } }, put: { tags: [Admin], responses: { '200': { description: Updated } } }, delete: { tags: [Admin], responses: { '204': { $ref: '#/components/responses/NoContent' } } } }
+  /admin/groups: { get: { tags: [Admin], <<: *list, responses: { '200': { description: Groups } } }, post: { tags: [Admin], responses: { '201': { description: Created } } } }
+  /admin/groups/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Admin], responses: { '200': { description: Group } } }, put: { tags: [Admin], responses: { '200': { description: Updated } } }, delete: { tags: [Admin], responses: { '204': { $ref: '#/components/responses/NoContent' }, '409': { description: Group has students } } } }
+  /admin/academic-years: { get: { tags: [Admin], <<: *list, responses: { '200': { description: Academic years } } }, post: { tags: [Admin], responses: { '201': { description: Created } } } }
+  /admin/academic-years/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Admin], responses: { '200': { description: Year } } }, put: { tags: [Admin], responses: { '200': { description: Updated } } }, delete: { tags: [Admin], responses: { '204': { $ref: '#/components/responses/NoContent' } } } }
+  /admin/enrollments:
+    get: { tags: [Admin], <<: *list, responses: { '200': { description: Enrollments } } }
+    post: { tags: [Admin], summary: Enroll students in a group, responses: { '201': { description: Enrolled } } }
+  /admin/enrollments/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], delete: { tags: [Admin], summary: Withdraw, responses: { '204': { $ref: '#/components/responses/NoContent' } } } }
+  /admin/tests: { get: { tags: [Admin], <<: *list, responses: { '200': { description: All institution tests } } } }
+  /admin/tests/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Admin], responses: { '200': { description: Test } } } }
+  /admin/tests/{id}/status: { parameters: [{ $ref: '#/components/parameters/Id' }], patch: { tags: [Admin], responses: { '200': { description: Status changed } } } }
+  /admin/monitoring: { get: { tags: [Admin], <<: *list, responses: { '200': { description: Attempts in progress } } } }
+  /admin/results: { get: { tags: [Admin], <<: *list, responses: { '200': { description: 'Results (filters test_id, student_id, subject_id, group_id, from, to)' } } } }
+  /admin/results/export: { get: { tags: [Admin], responses: { '200': { description: XLSX file } } } }
+  /admin/rankings:
+    get:
+      tags: [Admin]
+      parameters: [{ name: group_id, in: query, schema: { type: integer } }, { name: subject_id, in: query, schema: { type: integer } }, { name: period, in: query, schema: { type: string, enum: [week, month, all] } }]
+      responses: { '200': { description: Ranking, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/RankingRow' } } } } } } } }
+  /admin/reports: { get: { tags: [Admin], responses: { '200': { description: 'By subject, by group, grade distribution, totals' } } } }
+
+  /admin/reports/institution.pdf: { get: { tags: [Admin], summary: Institution report (PDF), responses: { '200': { description: PDF file, content: { application/pdf: {} } }, '422': { description: 'errors.plan when the plan lacks pdf_reports' } } } }
+  /admin/reports/groups/{id}.pdf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Admin], summary: Group performance (PDF), responses: { '200': { description: PDF file, content: { application/pdf: {} } }, '422': { description: 'errors.plan when the plan lacks pdf_reports' } } }
+  /admin/reports/students/{id}.pdf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Admin], summary: Student results (PDF), responses: { '200': { description: PDF file, content: { application/pdf: {} } }, '422': { description: 'errors.plan when the plan lacks pdf_reports' } } }
+  /teacher/reports/summary.pdf: { get: { tags: [Teacher], summary: Teacher report (PDF), responses: { '200': { description: PDF file, content: { application/pdf: {} } }, '422': { description: 'errors.plan when the plan lacks pdf_reports' } } } }
+  /teacher/tests/{id}/report.pdf:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Teacher], summary: Test analytics (PDF), responses: { '200': { description: PDF file, content: { application/pdf: {} } }, '422': { description: 'errors.plan when the plan lacks pdf_reports' } } }
+  /teacher/dashboard: { get: { tags: [Teacher], responses: { '200': { description: Teacher totals } } } }
+  /teacher/subjects: { get: { tags: [Teacher], responses: { '200': { description: Assigned subjects } } } }
+  /teacher/groups: { get: { tags: [Teacher], responses: { '200': { description: Assigned groups } } } }
+  /teacher/groups/{id}/students: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Teacher], responses: { '200': { description: Students with averages } } } }
+  /teacher/active-attempts: { get: { tags: [Teacher], <<: *list, responses: { '200': { description: Live attempts of the teacher's tests } } } }
+  /teacher/results: { get: { tags: [Teacher], <<: *list, responses: { '200': { description: Results } } } }
+  /teacher/results/export: { get: { tags: [Teacher], responses: { '200': { description: XLSX file } } } }
+  /teacher/performance: { get: { tags: [Teacher], responses: { '200': { description: Per-student averages } } } }
+  /teacher/rankings: { get: { tags: [Teacher], responses: { '200': { description: Ranking } } } }
+  /teacher/tests/{id}/analytics: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Teacher], responses: { '200': { description: Per-question correct rate } } } }
+  /teacher/imports/{type}/template:
+    parameters: [{ name: type, in: path, required: true, schema: { type: string, enum: [questions] } }]
+    get: { tags: [Teacher], responses: { '200': { description: XLSX template } } }
+  /teacher/imports/{type}:
+    parameters: [{ name: type, in: path, required: true, schema: { type: string, enum: [questions] } }]
+    post: { tags: [Teacher], summary: 'Question import (options option_a..option_f, correct = letters)', responses: { '200': { description: Finished }, '202': { description: Queued } } }
+  /teacher/imports/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Teacher], responses: { '200': { description: Import report } } }
+  /teacher/question-categories:
+    get: { tags: [Teacher], <<: *list, responses: { '200': { description: Categories } } }
+    post: { tags: [Teacher], responses: { '201': { description: Created } } }
+  /teacher/question-categories/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put: { tags: [Teacher], responses: { '200': { description: Updated } } }
+    delete: { tags: [Teacher], responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /teacher/questions:
+    get: { tags: [Teacher], <<: *list, responses: { '200': { description: 'Question bank (filters subject_id, category_id, type, difficulty)' } } }
+    post:
+      tags: [Teacher]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestionInput' } } } }
+      responses: { '201': { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Question' } } } } } }, '422': { $ref: '#/components/responses/Validation' } }
+  /teacher/questions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Teacher], responses: { '200': { description: Question } } }
+    put: { tags: [Teacher], requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/QuestionInput' } } } }, responses: { '200': { description: Updated } } }
+    delete: { tags: [Teacher], responses: { '204': { $ref: '#/components/responses/NoContent' } } }
+  /teacher/questions/{id}/image:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Teacher], summary: Authorized image download, responses: { '200': { description: Image } } }
+    post:
+      tags: [Teacher]
+      summary: 'Upload JPEG/PNG/WebP (max 2 MB, 4000px); re-encoded server-side; plan feature question_images + storage limit'
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, properties: { image: { type: string, format: binary } } } } } }
+      responses: { '200': { description: Question with has_image and image_url }, '422': { $ref: '#/components/responses/Validation' } }
+    delete: { tags: [Teacher], responses: { '200': { description: Image removed } } }
+  /teacher/tests:
+    get: { tags: [Teacher], <<: *list, responses: { '200': { description: Tests } } }
+    post:
+      tags: [Teacher]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TestInput' } } } }
+      responses: { '201': { description: Created as draft, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Test' } } } } } } }
+  /teacher/tests/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Teacher], responses: { '200': { description: Test } } }
+    put: { tags: [Teacher], responses: { '200': { description: Updated }, '409': { description: Test already has attempts } } }
+    delete: { tags: [Teacher], responses: { '200': { description: Archived (had attempts) }, '204': { $ref: '#/components/responses/NoContent' } } }
+  /teacher/tests/{id}/publish: { parameters: [{ $ref: '#/components/parameters/Id' }], post: { tags: [Teacher], summary: Publish (needs questions and assignees) and notify students, responses: { '200': { description: Published }, '422': { $ref: '#/components/responses/Validation' } } } }
+  /teacher/tests/{id}/close: { parameters: [{ $ref: '#/components/parameters/Id' }], post: { tags: [Teacher], responses: { '200': { description: Closed } } } }
+  /teacher/tests/{id}/assignments:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Teacher]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { group_ids: { type: array, items: { type: integer } }, student_ids: { type: array, items: { type: integer } } } } } } }
+      responses: { '200': { description: Assigned } }
+  /teacher/tests/{id}/assignments/{assignment}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: assignment, in: path, required: true, schema: { type: integer } }]
+    delete: { tags: [Teacher], responses: { '200': { description: Removed } } }
+
+  /student/dashboard: { get: { tags: [Student], responses: { '200': { description: Student overview } } } }
+  /student/tests: { get: { tags: [Student], <<: *list, responses: { '200': { description: 'Assigned, published, open tests' } } } }
+  /student/tests/{id}/attempts:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Student]
+      summary: Start (201) or resume (200) an attempt
+      responses:
+        '201': { description: Started, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Attempt' } } } } } }
+        '200': { description: Resumed the attempt in progress }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { description: 'Not open, no attempts left or no questions' }
+  /student/attempts: { get: { tags: [Student], <<: *list, responses: { '200': { description: Attempt history } } } }
+  /student/attempts/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get: { tags: [Student], summary: Resume after reload/reconnect, responses: { '200': { description: 'Attempt with questions, saved answers and remaining time' } } }
+  /student/attempts/{id}/answers:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 128 } }]
+    put:
+      tags: [Student]
+      summary: Idempotent autosave of one answer
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question_id, selected_option_ids], properties: { question_id: { type: integer }, selected_option_ids: { type: array, items: { type: integer } } } } } } }
+      responses: { '200': { description: Saved }, '422': { description: 'Submitted, expired or invalid option' } }
+  /student/attempts/{id}/questions/{questionId}/image:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { name: questionId, in: path, required: true, schema: { type: integer } }]
+    get: { tags: [Student], summary: Image of a question in the student's own attempt snapshot, responses: { '200': { description: Image }, '403': { $ref: '#/components/responses/Forbidden' } } }
+  /student/attempts/{id}/submit:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      tags: [Student]
+      summary: Submit and grade (repeat calls return the same result)
+      responses: { '200': { description: Result, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Result' }, show_results: { type: boolean } } } } } } }
+  /student/results: { get: { tags: [Student], <<: *list, responses: { '200': { description: My results } } } }
+  /student/results/{id}: { parameters: [{ $ref: '#/components/parameters/Id' }], get: { tags: [Student], responses: { '200': { description: Result and optional per-question breakdown } } } }
+  /student/rankings:
+    get:
+      tags: [Student]
+      parameters: [{ name: group, in: query, schema: { type: boolean } }]
+      responses: { '200': { description: Top 50 and my position }, '403': { description: Hidden by institution } }
+  /student/notifications: { get: { tags: [Student], responses: { '200': { description: Paginated notifications } } } }
+  /student/notifications/read: { post: { tags: [Student], responses: { '200': { description: Marked as read } } } }
