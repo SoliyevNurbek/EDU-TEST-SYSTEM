@@ -60,7 +60,8 @@ class NotificationTest extends TestCase
         $this->artisan('notifications:test-reminders')->assertSuccessful();
         Notification::assertSentToTimes($this->student, TestReminder::class, 2); // upcoming + deadline, nothing repeated
 
-        $this->travel(4)->hours();
+        // 3.5 h: the start time sits mid-way in the one-hour "opened" window, not on its edge.
+        $this->travel(210)->minutes();
         $this->actingAs($this->student);
         $engine = app(TestAttemptService::class);
         $engine->submit($engine->start($this->test->fresh(), $this->student));

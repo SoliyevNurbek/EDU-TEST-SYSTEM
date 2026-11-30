@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type * as React from 'react'
 import { MemoryRouter } from 'react-router-dom'
+import { importsApi } from '@/features/imports/api'
 import { apiUrl, csrfUrl, server } from '@/test/server'
 import type { ImportReport, PlanUsage } from '@/types/api'
 import { ImportPanel } from './ImportPanel'
@@ -23,14 +24,15 @@ function wrap(ui: React.ReactNode) {
 const report = (overrides: Partial<ImportReport>): ImportReport => ({ id: 9, type: 'students', status: 'completed', file: 's.xlsx', total: 2, created: 2, failed: 0, errors: [], finished_at: null, ...overrides })
 
 describe('ImportPanel', () => {
+  // The multipart upload itself is stubbed: MSW cannot read a jsdom FormData/File body on
+  // every Node version (the request hangs on Node 22). Status polling still goes through MSW.
+  afterEach(() => vi.restoreAllMocks())
+
   const file = () => new File(['x'], 'students.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 
   it('shows row-level errors and that nothing was written', async () => {
-    server.use(
-      http.get(csrfUrl, () => new HttpResponse(null, { status: 204 })),
-      http.post(apiUrl('/admin/imports/students'), () =>
-        HttpResponse.json({ data: report({ status: 'failed', created: 0, failed: 1, errors: [{ line: 3, errors: ['Duplicate email "a@b.uz" (also on line 2).'] }] }) }),
-      ),
+    const start = vi.spyOn(importsApi, 'start').mockResolvedValue(
+      report({ status: 'failed', created: 0, failed: 1, errors: [{ line: 3, errors: ['Duplicate email "a@b.uz" (also on line 2).'] }] }),
     )
     wrap(<ImportPanel area="admin" type="students" invalidate={['students']} />)
     const user = userEvent.setup()
@@ -39,14 +41,14 @@ describe('ImportPanel', () => {
     await user.click(screen.getByRole('button', { name: /Yuklash/ }))
 
     expect(await screen.findByText(/hech narsa yozilmadi/)).toBeInTheDocument()
+    expect(start).toHaveBeenCalledWith('admin', 'students', expect.objectContaining({ name: 'students.xlsx' }))
     expect(screen.getByText(/3-qator: Duplicate email/)).toBeInTheDocument()
   })
 
   it('polls a queued import until it completes', async () => {
     let polls = 0
+    vi.spyOn(importsApi, 'start').mockResolvedValue(report({ status: 'queued', created: 0, total: 500 }))
     server.use(
-      http.get(csrfUrl, () => new HttpResponse(null, { status: 204 })),
-      http.post(apiUrl('/admin/imports/students'), () => HttpResponse.json({ data: report({ status: 'queued', created: 0, total: 500 }) }, { status: 202 })),
       http.get(apiUrl('/admin/imports/9'), () => {
         polls += 1
 
