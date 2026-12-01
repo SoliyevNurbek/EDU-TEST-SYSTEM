@@ -23,6 +23,10 @@ WORKDIR /var/www/html
 COPY --chown=www-data:www-data --from=vendor /app /var/www/html
 
 USER root
+# gd: required by phpoffice/phpspreadsheet (and used by dompdf for images); the
+# vendor stage installs with --ignore-platform-reqs, CI checks the result.
+# mbstring: native instead of the much slower symfony polyfill.
+RUN install-php-extensions gd mbstring
 RUN rm -rf tests .env .env.* database/database.sqlite \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache

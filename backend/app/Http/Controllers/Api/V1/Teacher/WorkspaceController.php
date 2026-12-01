@@ -37,22 +37,25 @@ class WorkspaceController extends Controller
     public function dashboard(Request $request): JsonResponse
     {
         $user = $request->user();
-        $tests = $this->visibleTests($user);
+        $subjectIds = $user->taughtSubjectIds();
+        $tests = $this->visibleTests($user, $subjectIds);
         $results = Result::query()->whereIn('test_id', (clone $tests)->select('id'));
+        $testsByStatus = (clone $tests)->toBase()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $resultStats = (clone $results)->toBase()->selectRaw('COUNT(*) as total, AVG(percentage) as average')->first();
 
         return response()->json(['data' => [
-            'subjects' => count($user->taughtSubjectIds()),
-            'groups' => count($this->groupIds($user)),
-            'questions' => Question::query()->whereIn('subject_id', $user->taughtSubjectIds())->count(),
+            'subjects' => count($subjectIds),
+            'groups' => count($this->groupIds($user, $subjectIds)),
+            'questions' => Question::query()->whereIn('subject_id', $subjectIds)->count(),
             'tests' => [
-                'total' => (clone $tests)->count(),
-                'published' => (clone $tests)->where('status', 'published')->count(),
-                'draft' => (clone $tests)->where('status', 'draft')->count(),
+                'total' => (int) $testsByStatus->sum(),
+                'published' => (int) ($testsByStatus['published'] ?? 0),
+                'draft' => (int) ($testsByStatus['draft'] ?? 0),
             ],
             'active_attempts' => TestAttempt::query()->whereIn('test_id', (clone $tests)->select('id'))
                 ->where('status', 'in_progress')->where('expires_at', '>', now())->count(),
-            'results' => (clone $results)->count(),
-            'average_percentage' => round((float) (clone $results)->avg('percentage'), 2),
+            'results' => (int) $resultStats->total,
+            'average_percentage' => round((float) $resultStats->average, 2),
             'recent_results' => ResultResource::collection((clone $results)->with(['test', 'student'])->latest()->limit(8)->get()),
             'upcoming_tests' => (clone $tests)->where('status', 'published')->where('starts_at', '>', now())
                 ->orderBy('starts_at')->limit(5)->get(['id', 'title', 'starts_at', 'ends_at']),
@@ -195,11 +198,16 @@ class WorkspaceController extends Controller
         )]);
     }
 
-    private function visibleTests(User $user): Builder
+    /**
+     * @param  list<int>|null  $subjectIds  the teacher's taught subjects, when already loaded
+     */
+    private function visibleTests(User $user, ?array $subjectIds = null): Builder
     {
+        $subjectIds ??= $user->taughtSubjectIds();
+
         return EduTest::query()->where(fn ($query) => $query
             ->where('created_by', $user->id)
-            ->orWhereIn('subject_id', $user->taughtSubjectIds()));
+            ->orWhereIn('subject_id', $subjectIds));
     }
 
     /**
@@ -207,11 +215,12 @@ class WorkspaceController extends Controller
      *
      * @return list<int>
      */
-    private function groupIds(User $user): array
+    private function groupIds(User $user, ?array $subjectIds = null): array
     {
+        $subjectIds ??= $user->taughtSubjectIds();
         $explicit = $user->taughtGroupIds();
         $viaSubjects = Group::query()
-            ->whereHas('direction.subjects', fn ($query) => $query->whereIn('subjects.id', $user->taughtSubjectIds()))
+            ->whereHas('direction.subjects', fn ($query) => $query->whereIn('subjects.id', $subjectIds))
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();

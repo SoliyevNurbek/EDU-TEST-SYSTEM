@@ -41,22 +41,37 @@ class PlatformController extends Controller
 
     public function dashboard(): JsonResponse
     {
+        $institutions = Institution::query()->toBase()
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active")
+            ->first();
+        $usersByRole = DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->join('users', 'users.id', '=', 'model_has_roles.model_id')
+            ->where('model_has_roles.model_type', (new User)->getMorphClass())
+            ->groupBy('roles.name')
+            ->selectRaw('roles.name as role, COUNT(*) as total')
+            ->pluck('total', 'role');
+        $subscriptions = Subscription::query()->toBase()
+            ->where('status', 'active')
+            ->selectRaw('COUNT(*) as active, SUM(CASE WHEN ends_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as expiring', [now()->toDateString(), now()->addDays(30)->toDateString()])
+            ->first();
+        $attempts = TestAttempt::query()->toBase()
+            ->selectRaw("SUM(CASE WHEN started_at >= ? THEN 1 ELSE 0 END) as today, SUM(CASE WHEN status = 'in_progress' AND expires_at > ? THEN 1 ELSE 0 END) as active", [now()->startOfDay(), now()])
+            ->first();
+
         return response()->json(['data' => [
             'institutions' => [
-                'total' => Institution::query()->count(),
-                'active' => Institution::query()->where('status', 'active')->count(),
+                'total' => (int) $institutions->total,
+                'active' => (int) $institutions->active,
             ],
-            'users' => collect(UserRole::values())->mapWithKeys(
-                fn (string $role) => [$role => User::query()->role($role)->count()],
-            ),
+            'users' => collect(UserRole::values())->mapWithKeys(fn (string $role) => [$role => (int) ($usersByRole[$role] ?? 0)]),
             'subscriptions' => [
-                'active' => Subscription::query()->where('status', 'active')->count(),
-                'expiring_30_days' => Subscription::query()->where('status', 'active')
-                    ->whereBetween('ends_at', [now()->toDateString(), now()->addDays(30)->toDateString()])->count(),
+                'active' => (int) $subscriptions->active,
+                'expiring_30_days' => (int) $subscriptions->expiring,
             ],
             'tests' => EduTest::query()->count(),
-            'attempts_today' => TestAttempt::query()->where('started_at', '>=', now()->startOfDay())->count(),
-            'active_attempts' => TestAttempt::query()->where('status', 'in_progress')->where('expires_at', '>', now())->count(),
+            'attempts_today' => (int) $attempts->today,
+            'active_attempts' => (int) $attempts->active,
             'recent_institutions' => Institution::query()->latest()->limit(5)->get(['id', 'name', 'code', 'status', 'created_at']),
         ]]);
     }
