@@ -20,6 +20,9 @@ x-app: &app
     # (~40-60 MB per busy Laravel worker).
     PHP_FPM_PM_MAX_CHILDREN: ${PHP_FPM_PM_MAX_CHILDREN:-10}
     PHP_FPM_PM_MAX_REQUESTS: ${PHP_FPM_PM_MAX_REQUESTS:-500}
+  volumes:
+    # Question images and uploaded import files must survive image rebuilds.
+    - app-storage:/var/www/html/storage/app
   depends_on:
     mysql:
       condition: service_healthy
@@ -111,5 +114,6 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
 
 volumes:
+  app-storage:
   mysql-data:
   redis-data:

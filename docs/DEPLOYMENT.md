@@ -1,4 +1,40 @@
-# Deployment (Docker + Coolify)
+# Deployment
+
+Two options:
+
+- **Small server** (section 0): one VPS with 1-2 vCPU and 2 GB RAM, plain Docker Compose behind Caddy,
+  one domain. Fits a system that is idle most of the month and busy before exams.
+- **Coolify** (sections 1-5): a panel with git-push deploys; needs ~4 GB RAM.
+
+## 0. Small server (`deploy/small-server`)
+
+```
+https://test.example.uz  ──►  web (Caddy: HTTPS, SPA files, proxy)
+                                 └─ /api/*, /sanctum/*, /up ──► api (Laravel, php-fpm ondemand)
+                              worker, scheduler, MySQL 8.4, Redis 7 (not exposed)
+```
+
+1. Ubuntu 22.04/24.04 VPS, a DNS **A record** for the domain pointing to the server IP.
+2. As root: `bash deploy/small-server/setup-server.sh` (Docker, firewall 22/80/443, 2 GB swap,
+   automatic security updates, daily 03:30 backup cron).
+3. `git clone <repository> /opt/edutest && cd /opt/edutest/deploy/small-server && ./deploy.sh`.
+   The first run writes `.env` with generated secrets and stops; set `DOMAIN` and `SUPERADMIN_EMAIL`
+   (the superadmin password is `SUPERADMIN_PASSWORD` there; change it after the first login), optionally
+   the `MAIL_*` SMTP settings, then run `./deploy.sh` again. Caddy obtains the certificate itself.
+4. Updates: `./deploy.sh` (git pull, rebuild, migrations, seed of roles/plans; data is kept).
+5. `./check.sh` reports containers, HTTP, disk, memory and backup age; run it a few days before an
+   exam period. `./backup.sh` / `./restore.sh <db.sql.gz> [files.tar.gz]` cover the database and the
+   uploaded files (question images, imports) in `/var/backups/edutest` (14 days). Copy backups off the
+   server as well.
+
+Idle memory measured in CI: ~380 MB in total (MySQL ~230 MB, api ~40 MB, worker and scheduler ~45 MB
+each, Caddy ~11 MB, Redis ~4 MB). The `Small server` workflow deploys it with `deploy.sh` and checks
+login, backup/restore and redeploy on every change to `deploy/small-server`.
+
+Personal data of Uzbek citizens must be stored on servers in Uzbekistan; use a local provider for real
+student data.
+
+# Coolify
 
 Two independent Coolify applications from two images. Database, Redis, queue worker
 and scheduler belong to the backend.
@@ -17,6 +53,8 @@ api.edutest.uz  ──►  edu-test-backend   (nginx + php-fpm, port 8080)
 
 1. In Coolify create **MySQL 8.4** and **Redis 7** resources (or deploy `backend/docker-compose.yml` as a Docker Compose resource, which already contains them).
 2. Create an application from the backend repository (or `backend/` base directory), build pack **Dockerfile**, port **8080**, domain `https://api.edutest.uz`.
+   Add a persistent volume at `/var/www/html/storage/app` (question images, imports) and mount the same
+   volume in the worker service.
 3. Environment variables (secrets only in Coolify, never in Git):
 
 ```dotenv
