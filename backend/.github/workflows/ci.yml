@@ -52,17 +52,96 @@ jobs:
       - run: vendor/bin/pint --test
       - run: php artisan test --compact
 
+  # Builds the production image and boots the full compose stack (api, worker,
+  # scheduler, MySQL, Redis) with production settings, then checks it end to end.
   docker:
-    name: Docker image
+    name: Docker smoke (compose)
     runs-on: ubuntu-latest
     needs: test
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          tags: edu-test-backend:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+      - name: Production environment
+        run: |
+          cat > .env <<EOF
+          APP_NAME="EDU Test"
+          APP_ENV=production
+          APP_DEBUG=false
+          APP_KEY=base64:$(openssl rand -base64 32)
+          APP_URL=http://localhost:8080
+          FRONTEND_URL=http://localhost:5173
+          SANCTUM_STATEFUL_DOMAINS=localhost:5173
+          CORS_ALLOWED_ORIGINS=http://localhost:5173
+          SESSION_SECURE_COOKIE=false
+          LOG_CHANNEL=stderr
+          MAIL_MAILER=log
+          DB_DATABASE=edutest
+          DB_USERNAME=edutest
+          DB_PASSWORD=smoke-db-secret
+          DB_ROOT_PASSWORD=smoke-root-secret
+          REDIS_PASSWORD=smoke-redis-secret
+          SUPERADMIN_EMAIL=root@smoke.test
+          SUPERADMIN_PASSWORD=Smoke2026secret
+          EOF
+
+      - name: Build and start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Runtime image has every PHP extension the locked packages need
+        run: |
+          curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar -o "$RUNNER_TEMP/composer.phar"
+          docker run --rm --entrypoint php -v "$RUNNER_TEMP/composer.phar:/tmp/composer.phar:ro" edu-test-backend:latest \
+            /tmp/composer.phar check-platform-reqs --no-dev --working-dir=/var/www/html
+
+      - name: XLSX export and PDF rendering work inside the image
+        run: |
+          docker compose exec -T api php -r 'require "vendor/autoload.php";
+            $path = App\Support\Spreadsheet\Xlsx::write("Smoke", ["Name", "Score"], [["Oʻquvchi", 95]]);
+            if (filesize($path) < 500) { exit(1); }
+            $pdf = new Dompdf\Dompdf(); $pdf->loadHtml("<p>Oʻzbekiston</p>"); $pdf->render();
+            if (! str_starts_with($pdf->output(), "%PDF")) { exit(1); }
+            echo "xlsx + pdf ok\n";'
+
+      - name: Seed roles and superadmin (config is cached by the container)
+        run: docker compose exec -T api php artisan db:seed --force
+
+      - name: Log in through the SPA flow and read platform health
+        run: |
+          set -euo pipefail
+          api=http://localhost:8080
+          spa=http://localhost:5173
+          jar="$RUNNER_TEMP/cookies"
+          curl -fsS "$api/up" > /dev/null
+          curl -fsS -c "$jar" -b "$jar" -H "Origin: $spa" -H "Referer: $spa/" "$api/sanctum/csrf-cookie"
+          xsrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar" | python3 -c 'import sys, urllib.parse; print(urllib.parse.unquote(sys.stdin.read().strip()))')
+          curl -fsS -c "$jar" -b "$jar" -H "Origin: $spa" -H "Referer: $spa/" -H "Accept: application/json" -H "Content-Type: application/json" \
+            -H "X-XSRF-TOKEN: $xsrf" -d '{"login":"root@smoke.test","password":"Smoke2026secret"}' "$api/api/v1/auth/login" | tee "$RUNNER_TEMP/login.json"
+          echo
+          grep -q '"email":"root@smoke.test"' "$RUNNER_TEMP/login.json"
+          curl -fsS -b "$jar" -H "Origin: $spa" -H "Referer: $spa/" -H "Accept: application/json" "$api/api/v1/superadmin/health" | tee "$RUNNER_TEMP/health.json"
+          echo
+          python3 - "$RUNNER_TEMP/health.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))["data"]
+          assert data["status"] == "ok", data
+          runtime = data["runtime"]
+          assert runtime["environment"] == "production", runtime
+          assert runtime["database_driver"] == "mysql", runtime
+          assert runtime["cache_store"] == "redis" and runtime["session_driver"] == "redis", runtime
+          assert data["queue"]["connection"] == "redis", data["queue"]
+          print("health ok")
+          PY
+
+      - name: Worker and scheduler stay up
+        run: |
+          sleep 20
+          for service in worker scheduler; do
+            state=$(docker compose ps --format '{{.State}}' "$service")
+            echo "$service: $state"
+            test "$state" = "running"
+          done
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs --no-color --tail=200
