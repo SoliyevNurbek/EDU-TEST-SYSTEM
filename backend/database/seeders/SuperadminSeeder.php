@@ -14,8 +14,8 @@ class SuperadminSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = env('SUPERADMIN_EMAIL');
-        $password = env('SUPERADMIN_PASSWORD');
+        $email = config('app.superadmin.email');
+        $password = config('app.superadmin.password');
 
         if (! $email || ! $password) {
             $this->command?->warn('SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD not set; superadmin not created.');
@@ -25,7 +25,7 @@ class SuperadminSeeder extends Seeder
 
         $user = User::query()->firstOrCreate(
             ['email' => $email],
-            ['name' => env('SUPERADMIN_NAME', 'Platform Superadmin'), 'password' => $password, 'status' => 'active', 'institution_id' => null],
+            ['name' => config('app.superadmin.name'), 'password' => $password, 'status' => 'active', 'institution_id' => null],
         );
 
         $user->syncRoles([UserRole::Superadmin->value]);

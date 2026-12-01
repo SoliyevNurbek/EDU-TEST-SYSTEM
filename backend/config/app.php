@@ -22,6 +22,17 @@ return [
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
 
     /*
+    | First platform superadmin, created by SuperadminSeeder. Read through config
+    | (not env()) so seeding still works once the configuration is cached.
+    */
+
+    'superadmin' => [
+        'name' => env('SUPERADMIN_NAME', 'Platform Superadmin'),
+        'email' => env('SUPERADMIN_EMAIL'),
+        'password' => env('SUPERADMIN_PASSWORD'),
+    ],
+
+    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
