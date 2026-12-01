@@ -219,7 +219,9 @@ class ImportExportTest extends TestCase
 
         $path = tempnam(sys_get_temp_dir(), 'dl').'.xlsx';
         file_put_contents($path, $response->streamedContent());
-        $this->assertSame(DataType::TYPE_STRING, IOFactory::load($path)->getActiveSheet()->getCell('A2')->getDataType());
+        $cell = IOFactory::load($path)->getActiveSheet()->getCell('A2');
+        $this->assertContains($cell->getDataType(), [DataType::TYPE_STRING, DataType::TYPE_INLINE]);
+        $this->assertFalse($cell->isFormula());
 
         $template = $this->readDownload($this->get('/api/v1/admin/imports/students/template')->assertOk()->streamedContent());
         $this->assertSame('name*', $template[0][0]);

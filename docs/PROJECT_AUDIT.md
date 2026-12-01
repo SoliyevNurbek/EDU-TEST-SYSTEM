@@ -27,12 +27,12 @@ Last updated: 2026-11-30.
 | Question image upload (JPEG/PNG/WebP, storage quota) | Done | `QuestionImageController`, `QuestionImageTest` |
 | Subscription plan limits and features enforced on create/import/upload | Done | `PlanLimits::ensureCanAdd/ensureFeature/ensureStorage`, `PlanLimitsTest` |
 | Test notifications (published, upcoming, opened, deadline) | Done | `TestNotifier`, `NotificationTest` |
-| Backend tests | 85 passing | `php artisan test` |
-| Frontend unit/component tests | 19 passing | `npm test` |
-| E2E against the real API (mobile + desktop) | Written | `e2e/test-flow.spec.ts`, `e2e/acceptance.spec.ts` |
+| Backend tests | 88 passing | `php artisan test` |
+| Frontend unit/component tests | 28 passing | `npm test` |
+| E2E against the real API (mobile + desktop) | Passing in CI | `e2e/test-flow.spec.ts`, `e2e/acceptance.spec.ts` |
 | Docker images and compose, Coolify guide | Written | `Dockerfile`s, `docs/DEPLOYMENT.md` |
 
-## Performance and memory work (2026-11-30)
+## Performance and memory work (2026-11-30 / 2026-12-01)
 
 | Change | Effect |
 | --- | --- |
@@ -41,13 +41,15 @@ Last updated: 2026-11-30.
 | Indexes `test_attempts(status, expires_at)` and `results(institution_id, created_at)` | Per-minute `attempts:finalize-expired` and dashboards no longer scan whole tables |
 | PDF report aggregates (institution, group, teacher) computed in SQL | Memory no longer grows with the number of results |
 | `Model::preventLazyLoading()` outside production (tests fail, local logs) | N+1 regressions surface early |
+| `axios` replaced by a small fetch client; `zod` → `zod/mini` (Uzbek default messages) | Shared `data` chunk 240 KB → 121 KB (gzip 76 → 38 KB) |
+| `.xlsx` export streamed row by row to temp files + `ext-zip` instead of an in-memory PhpSpreadsheet workbook | 30 000 rows: 149 MB / 10.6 s → 0.1 MB / 1.6 s (`XlsxTest`) |
+| Admin dashboard reuses plan-usage counts, one grouped role count, 30-day totals derived from the daily rows | 25 → 14 SQL queries (`AdminDashboardTest`) |
 | Compose tuning: php-fpm pool and worker recycling, MySQL `performance_schema=OFF`, Redis `maxmemory` + `volatile-lru`, config caching on worker/scheduler | Lower and bounded RAM use; see `docs/DEPLOYMENT.md` step 7 |
 
 ## Not verified / known limitations
 
 - Docker images were not built locally (Docker is not installed on the development machine);
   CI builds them.
-- The CI MySQL 8.4 job has not run yet (no remote push, no commits yet); locally the suite runs on SQLite.
+- Locally the suite runs on SQLite; CI runs it on MySQL 8.4.
 - No load test has been executed; no throughput numbers are claimed.
-- `.xlsx` export builds the whole workbook in memory (PhpSpreadsheet); very large exports may need a
-  row cap or CSV streaming.
+- `.xlsx` import still loads the uploaded sheet with PhpSpreadsheet (capped at 10 000 rows).

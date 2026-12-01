@@ -2,18 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AuditLogResource;
 use App\Http\Resources\InstitutionResource;
 use App\Models\AuditLog;
 use App\Models\EduTest;
-use App\Models\Group;
 use App\Models\InstitutionSetting;
 use App\Models\Result;
 use App\Models\Subject;
 use App\Models\TestAttempt;
-use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\PlanLimits;
 use App\Support\ListQuery;
@@ -42,34 +39,37 @@ class InstitutionAdminController extends Controller
     public function dashboard(Request $request, PlanLimits $limits): JsonResponse
     {
         $institutionId = (int) $request->user()->institution_id;
-        $users = User::query()->forInstitution($institutionId);
         $since = now()->subDays(29)->startOfDay();
+        $usage = $limits->summary($institutionId);
+        $daily = Result::query()
+            ->where('created_at', '>=', $since)
+            ->selectRaw('DATE(created_at) as day, COUNT(*) as results, AVG(percentage) as average_percentage')
+            ->groupBy('day')
+            ->orderBy('day')
+            ->get()
+            ->map(fn ($row) => [
+                'day' => (string) $row->day,
+                'results' => (int) $row->results,
+                'average_percentage' => (float) $row->average_percentage,
+            ]);
+        $resultCount = $daily->sum('results');
 
         return response()->json(['data' => [
-            'students' => (clone $users)->role(UserRole::Student->value)->count(),
-            'teachers' => (clone $users)->role(UserRole::Teacher->value)->count(),
-            'groups' => Group::query()->count(),
+            'students' => $usage['limits'][PlanLimits::STUDENTS]['used'],
+            'teachers' => $usage['limits'][PlanLimits::TEACHERS]['used'],
+            'groups' => $usage['limits'][PlanLimits::GROUPS]['used'],
             'subjects' => Subject::query()->count(),
             'tests' => [
-                'total' => EduTest::query()->count(),
+                'total' => $usage['limits'][PlanLimits::TESTS]['used'],
                 'published' => EduTest::query()->where('status', 'published')->count(),
             ],
             'active_attempts' => TestAttempt::query()->where('status', 'in_progress')->where('expires_at', '>', now())->count(),
-            'results_30_days' => Result::query()->where('created_at', '>=', $since)->count(),
-            'average_percentage_30_days' => round((float) Result::query()->where('created_at', '>=', $since)->avg('percentage'), 2),
-            'daily' => Result::query()
-                ->where('created_at', '>=', $since)
-                ->selectRaw('DATE(created_at) as day, COUNT(*) as results, AVG(percentage) as average_percentage')
-                ->groupBy('day')
-                ->orderBy('day')
-                ->get()
-                ->map(fn ($row) => [
-                    'day' => (string) $row->day,
-                    'results' => (int) $row->results,
-                    'average_percentage' => round((float) $row->average_percentage, 2),
-                ]),
+            'results_30_days' => $resultCount,
+            // The 30-day average is the result-weighted mean of the daily averages.
+            'average_percentage_30_days' => $resultCount > 0 ? round($daily->sum(fn (array $day) => $day['average_percentage'] * $day['results']) / $resultCount, 2) : 0.0,
+            'daily' => $daily->map(fn (array $day) => [...$day, 'average_percentage' => round($day['average_percentage'], 2)]),
             'subscription' => $request->user()->institution->activeSubscription?->load('plan')->only(['status', 'starts_at', 'ends_at', 'plan']),
-            'usage' => $limits->summary($institutionId),
+            'usage' => $usage,
         ]]);
     }
 

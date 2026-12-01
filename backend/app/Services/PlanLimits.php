@@ -135,15 +135,36 @@ class PlanLimits
      */
     public function usage(int $institutionId): array
     {
-        $members = fn (UserRole $role) => User::query()->forInstitution($institutionId)->role($role->value)->count();
+        $members = $this->memberCounts($institutionId);
 
         return [
-            self::STUDENTS => $members(UserRole::Student),
-            self::TEACHERS => $members(UserRole::Teacher),
+            self::STUDENTS => $members[UserRole::Student->value] ?? 0,
+            self::TEACHERS => $members[UserRole::Teacher->value] ?? 0,
             self::GROUPS => Group::query()->withoutGlobalScopes()->where('institution_id', $institutionId)->whereNull('deleted_at')->count(),
             self::TESTS => EduTest::query()->withoutGlobalScopes()->where('institution_id', $institutionId)->whereNull('deleted_at')->count(),
             'storage_bytes' => (int) Question::query()->withoutGlobalScopes()->where('institution_id', $institutionId)->whereNull('deleted_at')->sum('image_size'),
         ];
+    }
+
+    /**
+     * Student and teacher counts in one grouped query (no per-role lookups).
+     *
+     * @return array<string, int>
+     */
+    private function memberCounts(int $institutionId): array
+    {
+        return DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->join('users', 'users.id', '=', 'model_has_roles.model_id')
+            ->where('model_has_roles.model_type', (new User)->getMorphClass())
+            ->where('roles.guard_name', 'web')
+            ->whereIn('roles.name', [UserRole::Student->value, UserRole::Teacher->value])
+            ->where('users.institution_id', $institutionId)
+            ->groupBy('roles.name')
+            ->selectRaw('roles.name as role, COUNT(*) as total')
+            ->pluck('total', 'role')
+            ->map(fn ($total) => (int) $total)
+            ->all();
     }
 
     /**
