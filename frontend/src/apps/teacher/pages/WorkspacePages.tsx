@@ -3,7 +3,7 @@ import { Activity, BookOpen, ClipboardCheck, FileText, Layers, TrendingUp, Users
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { PercentBars } from '@/components/charts/Charts'
 import { errorMessage } from '@/components/forms/serverErrors'
 import { Button } from '@/components/ui/button'
@@ -178,7 +178,7 @@ export function MyGroupsPage() {
   )
 }
 
-const categorySchema = z.object({ name: z.string().trim().min(1, 'Nomini kiriting').max(255), subject_id: z.string().min(1, 'Fanni tanlang') })
+const categorySchema = z.object({ name: z.string().check(z.trim(), z.minLength(1, 'Nomini kiriting'), z.maxLength(255)), subject_id: z.string().check(z.minLength(1, 'Fanni tanlang')) })
 
 export function CategoriesPage() {
   return (

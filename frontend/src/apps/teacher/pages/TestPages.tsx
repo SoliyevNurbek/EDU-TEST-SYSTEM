@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { PercentBars } from '@/components/charts/Charts'
 import { Field } from '@/components/forms/Field'
 import { applyServerErrors, errorMessage } from '@/components/forms/serverErrors'
@@ -80,24 +80,22 @@ export function TeacherTestsPage() {
   )
 }
 
-const testSchema = z
-  .object({
-    subject_id: z.string().min(1, 'Fanni tanlang'),
-    title: z.string().trim().min(2, 'Test nomini kiriting').max(255),
-    description: z.string().max(5000),
+const testSchema = z.object({
+    subject_id: z.string().check(z.minLength(1, 'Fanni tanlang')),
+    title: z.string().check(z.trim(), z.minLength(2, 'Test nomini kiriting'), z.maxLength(255)),
+    description: z.string().check(z.maxLength(5000)),
     type: z.enum(['weekly', 'monthly', 'midterm', 'final', 'practice']),
-    question_count: z.number({ error: 'Son kiriting' }).int().min(1, 'Kamida 1').max(500),
-    duration_minutes: z.number({ error: 'Son kiriting' }).int().min(1).max(600),
-    attempt_limit: z.number({ error: 'Son kiriting' }).int().min(1).max(20),
-    pass_percentage: z.number({ error: 'Son kiriting' }).int().min(0).max(100),
+    question_count: z.int({ error: 'Son kiriting' }).check(z.gte(1, 'Kamida 1'), z.lte(500)),
+    duration_minutes: z.int({ error: 'Son kiriting' }).check(z.gte(1), z.lte(600)),
+    attempt_limit: z.int({ error: 'Son kiriting' }).check(z.gte(1), z.lte(20)),
+    pass_percentage: z.int({ error: 'Son kiriting' }).check(z.gte(0), z.lte(100)),
     starts_at: z.string(),
     ends_at: z.string(),
     randomize_questions: z.boolean(),
     randomize_options: z.boolean(),
     show_results: z.boolean(),
     question_ids: z.array(z.number()),
-  })
-  .refine((value) => !value.starts_at || !value.ends_at || value.ends_at > value.starts_at, { message: 'Tugash vaqti boshlanishdan keyin bo‘lishi kerak', path: ['ends_at'] })
+  }).check(z.refine((value) => !value.starts_at || !value.ends_at || value.ends_at > value.starts_at, { message: 'Tugash vaqti boshlanishdan keyin bo‘lishi kerak', path: ['ends_at'] }))
 type TestValues = z.infer<typeof testSchema>
 
 const blankTest: TestValues = {

@@ -4,7 +4,7 @@ import { Activity, BookOpen, ClipboardCheck, FileText, GraduationCap, Printer, T
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { CountBars, DailyTrendChart, PercentBars } from '@/components/charts/Charts'
 import { Field } from '@/components/forms/Field'
 import { applyServerErrors, errorMessage } from '@/components/forms/serverErrors'
@@ -361,14 +361,14 @@ export function AdminAuditLogsPage() {
 }
 
 const settingsSchema = z.object({
-  name: z.string().trim().min(2, 'Nomini kiriting'),
-  email: z.string().email('Noto‘g‘ri email').or(z.literal('')),
-  phone: z.string().max(32),
-  address: z.string().max(255),
-  timezone: z.string().min(1),
+  name: z.string().check(z.trim(), z.minLength(2, 'Nomini kiriting')),
+  email: z.union([z.email('Noto‘g‘ri email'), z.literal('')]),
+  phone: z.string().check(z.maxLength(32)),
+  address: z.string().check(z.maxLength(255)),
+  timezone: z.string().check(z.minLength(1)),
   locale: z.enum(['uz', 'ru', 'en']),
-  default_test_duration: z.number({ error: 'Son kiriting' }).int().min(1).max(600),
-  default_pass_percentage: z.number({ error: 'Son kiriting' }).int().min(0).max(100),
+  default_test_duration: z.int({ error: 'Son kiriting' }).check(z.gte(1), z.lte(600)),
+  default_pass_percentage: z.int({ error: 'Son kiriting' }).check(z.gte(0), z.lte(100)),
   allow_result_review: z.boolean(),
   ranking_visible_to_students: z.boolean(),
 })

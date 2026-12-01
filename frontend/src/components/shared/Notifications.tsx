@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { Field } from '@/components/forms/Field'
 import { applyServerErrors } from '@/components/forms/serverErrors'
 import { EmptyState, ErrorState, LoadingBlock, PageHeader } from '@/components/shared/states'
@@ -109,8 +109,8 @@ export function NotificationBell({ role }: { role: Role }) {
 }
 
 const announcementSchema = z.object({
-  title: z.string().trim().min(2, 'Sarlavha kiriting').max(150),
-  body: z.string().trim().min(2, 'Matn kiriting').max(2000),
+  title: z.string().check(z.trim(), z.minLength(2, 'Sarlavha kiriting'), z.maxLength(150)),
+  body: z.string().check(z.trim(), z.minLength(2, 'Matn kiriting'), z.maxLength(2000)),
   role: z.string(),
 })
 

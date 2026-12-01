@@ -1,7 +1,7 @@
 import { FileText, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { errorMessage } from '@/components/forms/serverErrors'
 import { ImportDialog } from '@/components/shared/ImportPanel'
 import { Button } from '@/components/ui/button'
@@ -12,8 +12,8 @@ import { academicYearsApi, adminOptions, directionsApi, groupsApi, subjectsApi }
 import { formatDate } from '@/lib/utils'
 import type { AcademicYear, Direction, Group, Subject } from '@/types/api'
 
-const code = z.string().trim().min(1, 'Kodni kiriting').max(32)
-const name = z.string().trim().min(1, 'Nomini kiriting').max(255)
+const code = z.string().check(z.trim(), z.minLength(1, 'Kodni kiriting'), z.maxLength(32))
+const name = z.string().check(z.trim(), z.minLength(1, 'Nomini kiriting'), z.maxLength(255))
 
 const subjectSchema = z.object({ name, code })
 
@@ -81,9 +81,7 @@ export function DirectionsPage() {
   )
 }
 
-const yearSchema = z
-  .object({ name, starts_at: z.string().min(1, 'Sanani kiriting'), ends_at: z.string().min(1, 'Sanani kiriting'), is_current: z.boolean() })
-  .refine((value) => value.ends_at > value.starts_at, { message: 'Tugash sanasi boshlanishdan keyin bo‘lishi kerak', path: ['ends_at'] })
+const yearSchema = z.object({ name, starts_at: z.string().check(z.minLength(1, 'Sanani kiriting')), ends_at: z.string().check(z.minLength(1, 'Sanani kiriting')), is_current: z.boolean() }).check(z.refine((value) => value.ends_at > value.starts_at, { message: 'Tugash sanasi boshlanishdan keyin bo‘lishi kerak', path: ['ends_at'] }))
 
 export function AcademicYearsPage() {
   return (
@@ -115,8 +113,8 @@ export function AcademicYearsPage() {
 
 const groupSchema = z.object({
   name,
-  direction_id: z.string().min(1, 'Yo‘nalishni tanlang'),
-  academic_year_id: z.string().min(1, 'O‘quv yilini tanlang'),
+  direction_id: z.string().check(z.minLength(1, 'Yo‘nalishni tanlang')),
+  academic_year_id: z.string().check(z.minLength(1, 'O‘quv yilini tanlang')),
 })
 
 export function GroupsPage() {

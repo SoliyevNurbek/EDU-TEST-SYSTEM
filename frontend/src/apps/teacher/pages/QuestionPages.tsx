@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { Field } from '@/components/forms/Field'
 import { applyServerErrors, errorMessage } from '@/components/forms/serverErrors'
 import { ConfirmAction } from '@/components/shared/ConfirmAction'
@@ -117,23 +117,21 @@ export function QuestionBankPage() {
   )
 }
 
-const questionSchema = z
-  .object({
-    subject_id: z.string().min(1, 'Fanni tanlang'),
+const questionSchema = z.object({
+    subject_id: z.string().check(z.minLength(1, 'Fanni tanlang')),
     category_id: z.string(),
-    prompt: z.string().trim().min(3, 'Savol matnini kiriting').max(5000),
+    prompt: z.string().check(z.trim(), z.minLength(3, 'Savol matnini kiriting'), z.maxLength(5000)),
     type: z.enum(['single_choice', 'multiple_choice', 'true_false']),
     difficulty: z.enum(['easy', 'medium', 'hard']),
-    points: z.number({ error: 'Son kiriting' }).int().min(1).max(100),
-    explanation: z.string().max(5000),
-    options: z.array(z.object({ text: z.string().trim().min(1, 'Variant matnini kiriting').max(1000), is_correct: z.boolean() })).min(2, 'Kamida 2 ta variant').max(10),
-  })
-  .superRefine((value, ctx) => {
+    points: z.int({ error: 'Son kiriting' }).check(z.gte(1), z.lte(100)),
+    explanation: z.string().check(z.maxLength(5000)),
+    options: z.array(z.object({ text: z.string().check(z.trim(), z.minLength(1, 'Variant matnini kiriting'), z.maxLength(1000)), is_correct: z.boolean() })).check(z.minLength(2, 'Kamida 2 ta variant'), z.maxLength(10)),
+  }).check(z.superRefine((value, ctx) => {
     const correct = value.options.filter((option) => option.is_correct).length
     if (correct === 0) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Kamida bitta to‘g‘ri javobni belgilang' })
     if (value.type !== 'multiple_choice' && correct > 1) ctx.addIssue({ code: 'custom', path: ['options'], message: 'Bu turda faqat bitta to‘g‘ri javob bo‘ladi' })
     if (value.type === 'true_false' && value.options.length !== 2) ctx.addIssue({ code: 'custom', path: ['options'], message: 'To‘g‘ri/Noto‘g‘ri savolida aynan 2 ta variant bo‘ladi' })
-  })
+  }))
 type QuestionValues = z.infer<typeof questionSchema>
 
 const blank: QuestionValues = {

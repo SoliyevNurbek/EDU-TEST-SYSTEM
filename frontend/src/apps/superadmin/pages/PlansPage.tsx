@@ -1,17 +1,17 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { CrudPage } from '@/components/shared/CrudPage'
 import { Badge } from '@/components/ui/badge'
 import { plansApi } from '@/features/institutions/api'
 import { formatNumber } from '@/lib/utils'
 import { type Plan, planFeatureLabel } from '@/types/api'
 
-const optionalInt = z.string().regex(/^\d*$/, 'Butun son kiriting')
+const optionalInt = z.string().check(z.regex(/^\d*$/, 'Butun son kiriting'))
 
 const schema = z.object({
-  name: z.string().trim().min(2, 'Nomini kiriting'),
-  code: z.string().trim().regex(/^[a-z0-9_-]{2,64}$/i, 'Lotin harflari, raqam, - va _'),
-  price: z.string().regex(/^\d+(\.\d{1,2})?$/, 'Narxni kiriting'),
-  currency: z.string().length(3, '3 harfli kod, masalan UZS'),
+  name: z.string().check(z.trim(), z.minLength(2, 'Nomini kiriting')),
+  code: z.string().check(z.trim(), z.regex(/^[a-z0-9_-]{2,64}$/i, 'Lotin harflari, raqam, - va _')),
+  price: z.string().check(z.regex(/^\d+(\.\d{1,2})?$/, 'Narxni kiriting')),
+  currency: z.string().check(z.length(3, '3 harfli kod, masalan UZS')),
   billing_period: z.enum(['monthly', 'yearly']),
   max_students: optionalInt,
   max_teachers: optionalInt,

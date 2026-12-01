@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { CrudPage } from '@/components/shared/CrudPage'
 import { StatusBadge } from '@/components/ui/badge'
 import { institutionsApi } from '@/features/institutions/api'
@@ -7,11 +7,11 @@ import { formatDate } from '@/lib/utils'
 import type { Institution } from '@/types/api'
 
 const schema = z.object({
-  name: z.string().trim().min(2, 'Nomini kiriting'),
-  code: z.string().trim().regex(/^[A-Za-z0-9_-]{2,32}$/, 'Faqat lotin harflari, raqam, - va _ (2–32)'),
-  email: z.string().email('Noto‘g‘ri email').or(z.literal('')),
-  phone: z.string().max(32),
-  address: z.string().max(255),
+  name: z.string().check(z.trim(), z.minLength(2, 'Nomini kiriting')),
+  code: z.string().check(z.trim(), z.regex(/^[A-Za-z0-9_-]{2,32}$/, 'Faqat lotin harflari, raqam, - va _ (2–32)')),
+  email: z.union([z.email('Noto‘g‘ri email'), z.literal('')]),
+  phone: z.string().check(z.maxLength(32)),
+  address: z.string().check(z.maxLength(255)),
   status: z.enum(['active', 'suspended']),
   admin_name: z.string(),
   admin_email: z.string(),

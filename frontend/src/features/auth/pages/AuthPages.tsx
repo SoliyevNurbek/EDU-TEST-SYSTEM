@@ -6,7 +6,7 @@ import type * as React from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { Field } from '@/components/forms/Field'
 import { applyServerErrors } from '@/components/forms/serverErrors'
@@ -86,7 +86,7 @@ export function LoginPage() {
 
 export function ForgotPasswordPage() {
   const [sent, setSent] = useState<string | null>(null)
-  const form = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.string().email('To‘g‘ri email kiriting') })), defaultValues: { email: '' } })
+  const form = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.email('To‘g‘ri email kiriting') })), defaultValues: { email: '' } })
   const submit = useMutation({ mutationFn: (values: { email: string }) => authApi.forgotPassword(values.email), onSuccess: setSent, onError: (error) => applyServerErrors(form, error) })
 
   return (
@@ -227,14 +227,12 @@ export function NotFoundPage() {
 export function ProfilePage() {
   const { user, refresh } = useAuth()
   const profile = useForm<{ name: string; phone: string }>({
-    resolver: zodResolver(z.object({ name: z.string().trim().min(2, 'Ismni kiriting'), phone: z.string().max(32) })),
+    resolver: zodResolver(z.object({ name: z.string().check(z.trim(), z.minLength(2, 'Ismni kiriting')), phone: z.string().check(z.maxLength(32)) })),
     values: { name: user?.name ?? '', phone: user?.phone ?? '' },
   })
   const password = useForm<{ current_password: string; password: string; password_confirmation: string }>({
     resolver: zodResolver(
-      z
-        .object({ current_password: z.string().min(1, 'Joriy parolni kiriting'), password: z.string().min(8, 'Kamida 8 ta belgi'), password_confirmation: z.string() })
-        .refine((value) => value.password === value.password_confirmation, { message: 'Parollar mos emas', path: ['password_confirmation'] }),
+      z.object({ current_password: z.string().check(z.minLength(1, 'Joriy parolni kiriting')), password: z.string().check(z.minLength(8, 'Kamida 8 ta belgi')), password_confirmation: z.string() }).check(z.refine((value) => value.password === value.password_confirmation, { message: 'Parollar mos emas', path: ['password_confirmation'] })),
     ),
     defaultValues: { current_password: '', password: '', password_confirmation: '' },
   })

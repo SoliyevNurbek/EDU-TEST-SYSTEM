@@ -1,20 +1,18 @@
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { api, ensureCsrfCookie } from '@/services/api/client'
 import type { DataEnvelope, Role, User } from '@/types/api'
 
 export const loginSchema = z.object({
-  login: z.string().trim().min(1, 'Email yoki student raqamini kiriting'),
-  password: z.string().min(1, 'Parolni kiriting'),
-  remember: z.boolean().optional(),
+  login: z.string().check(z.trim(), z.minLength(1, 'Email yoki student raqamini kiriting')),
+  password: z.string().check(z.minLength(1, 'Parolni kiriting')),
+  remember: z.optional(z.boolean()),
 })
 export type LoginInput = z.infer<typeof loginSchema>
 
-export const passwordSchema = z
-  .object({
-    password: z.string().min(8, 'Kamida 8 ta belgi'),
+export const passwordSchema = z.object({
+    password: z.string().check(z.minLength(8, 'Kamida 8 ta belgi')),
     password_confirmation: z.string(),
-  })
-  .refine((value) => value.password === value.password_confirmation, { message: 'Parollar mos emas', path: ['password_confirmation'] })
+  }).check(z.refine((value) => value.password === value.password_confirmation, { message: 'Parollar mos emas', path: ['password_confirmation'] }))
 
 export const authApi = {
   async login(input: LoginInput): Promise<User> {

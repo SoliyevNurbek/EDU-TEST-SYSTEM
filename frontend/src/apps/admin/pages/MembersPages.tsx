@@ -3,7 +3,7 @@ import { BookOpen, Download, FileText, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { errorMessage } from '@/components/forms/serverErrors'
 import { CrudPage } from '@/components/shared/CrudPage'
 import { ErrorState, LoadingBlock, PageHeader, StatCard } from '@/components/shared/states'
@@ -21,12 +21,12 @@ import { ImportDialog } from '@/components/shared/ImportPanel'
 import { pdfReports } from '@/features/imports/api'
 
 const memberSchema = z.object({
-  name: z.string().trim().min(2, 'F.I.Sh. kiriting'),
-  email: z.string().trim().email('Noto‘g‘ri email'),
-  student_number: z.string().max(64),
-  phone: z.string().max(32),
+  name: z.string().check(z.trim(), z.minLength(2, 'F.I.Sh. kiriting')),
+  email: z.pipe(z.string().check(z.trim()), z.email('Noto‘g‘ri email')),
+  student_number: z.string().check(z.maxLength(64)),
+  phone: z.string().check(z.maxLength(32)),
   status: z.enum(['active', 'disabled']),
-  password: z.string().refine((value) => value === '' || value.length >= 8, 'Kamida 8 ta belgi'),
+  password: z.string().check(z.refine((value) => value === '' || value.length >= 8, 'Kamida 8 ta belgi')),
   group_id: z.string(),
 })
 type MemberValues = z.infer<typeof memberSchema>

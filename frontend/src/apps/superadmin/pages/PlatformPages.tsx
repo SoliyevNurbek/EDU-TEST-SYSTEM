@@ -4,7 +4,7 @@ import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { z } from 'zod'
+import { z } from '@/lib/zod'
 import { DailyTrendChart } from '@/components/charts/Charts'
 import { AuditLogPage } from '@/components/shared/AuditLogTable'
 import { Field } from '@/components/forms/Field'
@@ -137,10 +137,10 @@ export function SuperadminAuditLogsPage() {
 }
 
 const generalSchema = z.object({
-  platform_name: z.string().trim().min(2, 'Nomini kiriting'),
-  support_email: z.string().email('Noto‘g‘ri email').or(z.literal('')),
+  platform_name: z.string().check(z.trim(), z.minLength(2, 'Nomini kiriting')),
+  support_email: z.union([z.email('Noto‘g‘ri email'), z.literal('')]),
   default_locale: z.enum(['uz', 'ru', 'en']),
-  maintenance_message: z.string().max(500),
+  maintenance_message: z.string().check(z.maxLength(500)),
 })
 
 export function PlatformSettingsPage() {
@@ -201,9 +201,9 @@ export function PlatformSettingsPage() {
 }
 
 const securitySchema = z.object({
-  password_min_length: z.number({ error: 'Son kiriting' }).int().min(8).max(64),
-  session_lifetime_minutes: z.number({ error: 'Son kiriting' }).int().min(5).max(1440),
-  max_login_attempts: z.number({ error: 'Son kiriting' }).int().min(3).max(20),
+  password_min_length: z.int({ error: 'Son kiriting' }).check(z.gte(8), z.lte(64)),
+  session_lifetime_minutes: z.int({ error: 'Son kiriting' }).check(z.gte(5), z.lte(1440)),
+  max_login_attempts: z.int({ error: 'Son kiriting' }).check(z.gte(3), z.lte(20)),
   require_strong_passwords: z.boolean(),
 })
 type SecurityValues = z.infer<typeof securitySchema>
