@@ -47,6 +47,21 @@ Last updated: 2026-11-30.
 | Admin dashboard reuses plan-usage counts, one grouped role count, 30-day totals derived from the daily rows | 25 → 14 SQL queries (`AdminDashboardTest`); superadmin 17 → 7, teacher 19 → 13 (`PlatformAndTeacherDashboardTest`) |
 | Compose tuning: php-fpm pool and worker recycling, MySQL `performance_schema=OFF`, Redis `maxmemory` + `volatile-lru`, config caching on worker/scheduler | Lower and bounded RAM use; see `docs/DEPLOYMENT.md` step 7 |
 
+## Load test (2026-12-01)
+
+Manual workflow `.github/workflows/load-test.yml` (k6 against the production compose stack, data from
+`backend/tests/Load/seed.php`): 200 students sign in, open a 10-question test, autosave every answer and
+submit — 3 000 requests, 0 failed.
+
+| Scenario | login p95 | start p95 | autosave p95 | submit p95 | api / MySQL peak RAM |
+| --- | --- | --- | --- | --- | --- |
+| Sign-ins spread over 30 s (typical exam start) | 332 ms | 64 ms | 50 ms | 53 ms | 85 MB / 243 MB |
+| All 200 sign in at the same instant | 13.1 s | 1.8 s | 0.5 s | 0.5 s | 90 MB / 245 MB |
+
+The burst case is CPU-bound by bcrypt (cost 12, ~0.25 s per login on 4 vCPU). The first run found
+deadlocks: 71 of 200 simultaneous attempt starts failed with 500 (InnoDB gap locks from a locking read on
+`test_attempts`); fixed in `TestAttemptService::start`.
+
 ## Not verified / known limitations
 
 - Docker is not installed on the development machine; CI builds the images and the backend
@@ -54,6 +69,7 @@ Last updated: 2026-11-30.
   checks PHP extensions against `composer.lock`, seeds, logs in through the SPA cookie flow and reads
   `/api/v1/superadmin/health`.
 - Locally the suite runs on SQLite; CI runs it on MySQL 8.4.
-- No load test has been executed; no throughput numbers are claimed.
+- Load numbers come from a GitHub-hosted runner (4 vCPU, everything on one VM, default compose
+  tuning); they are a baseline for regressions, not a capacity guarantee for a production host.
 - `.xlsx` import reads stored cell values only (number formats such as dates are not applied); the
   import templates contain text and plain numbers.
