@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react'
 import { MemoryRouter, useLocation, useRoutes } from 'react-router-dom'
-import { AppProviders, createQueryClient } from '@/app/providers/AppProviders'
+import { AppProviders } from '@/app/providers/AppProviders'
+import { createQueryClient } from '@/app/providers/queryClient'
 import { routes } from '@/app/router/routes'
 
 /** Latest location, so tests can assert on redirects. */

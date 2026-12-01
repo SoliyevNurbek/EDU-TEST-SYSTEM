@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type * as React from 'react'
 import { toast } from 'sonner'
-import { errorMessage } from '@/components/forms/Field'
+import { errorMessage } from '@/components/forms/serverErrors'
 import { Button, type ButtonProps } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog'
 

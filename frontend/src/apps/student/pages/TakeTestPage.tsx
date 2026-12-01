@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Clock, CloudOff
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { errorMessage } from '@/components/forms/Field'
+import { errorMessage } from '@/components/forms/serverErrors'
 import { ErrorState, LoadingBlock } from '@/components/shared/states'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
