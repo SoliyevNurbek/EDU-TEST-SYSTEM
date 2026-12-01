@@ -47,6 +47,11 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['login' => 'Your institution is not active.']);
         }
 
+        // Keep stored hashes on the configured bcrypt cost (Auth::attempt would do this itself).
+        if (Hash::needsRehash($user->password)) {
+            $user->forceFill(['password' => Hash::make((string) $request->validated('password'))])->save();
+        }
+
         Auth::guard('web')->login($user, $request->boolean('remember'));
 
         if ($request->hasSession()) {

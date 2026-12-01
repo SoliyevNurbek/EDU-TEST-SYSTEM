@@ -6,6 +6,7 @@ use App\Models\Institution;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -25,6 +26,19 @@ class AuthenticationTest extends TestCase
 
         $this->assertAuthenticatedAs($student);
         $this->assertNotNull($student->fresh()->last_login_at);
+    }
+
+    public function test_login_rehashes_a_password_stored_with_another_bcrypt_cost(): void
+    {
+        $student = User::factory()->student()->create();
+        // Rows saved before the cost changed: written directly, as the "hashed" cast refuses other costs.
+        DB::table('users')->where('id', $student->id)->update(['password' => password_hash('Secret123!', PASSWORD_BCRYPT, ['cost' => 12])]);
+
+        $this->postJson('/api/v1/auth/login', ['login' => $student->student_number, 'password' => 'Secret123!'])->assertOk();
+
+        $hash = $student->fresh()->password;
+        $this->assertSame((int) config('hashing.bcrypt.rounds'), password_get_info($hash)['options']['cost']);
+        $this->assertTrue(password_verify('Secret123!', $hash));
     }
 
     public function test_wrong_password_is_rejected(): void
