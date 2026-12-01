@@ -13,6 +13,9 @@ const teacherEmail = `teacher.${run}@acceptance.test`
 const studentNumber = `AC${run}`
 const password = 'Accept2026x'
 const apiBase = process.env.E2E_API_URL ?? 'http://localhost:8000/api/v1'
+const superadminLogin = process.env.E2E_SUPERADMIN_LOGIN ?? 'superadmin@sample.test'
+const superadminPassword = process.env.E2E_SUPERADMIN_PASSWORD ?? 'password'
+const appOrigin = (process.env.E2E_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '')
 
 test.describe.configure({ mode: 'serial', timeout: 300_000 })
 
@@ -45,7 +48,7 @@ async function save(page: Page, toast: RegExp) {
 
 test('complete business flow across all roles', async ({ page }) => {
   // 1–3. Superadmin: plan, institution with its admin, subscription
-  await login(page, 'superadmin@sample.test', 'password')
+  await login(page, superadminLogin, superadminPassword)
   await expect(page).toHaveURL(/\/superadmin$/)
 
   let dialog = await openCreateDialog(page, '/superadmin/plans')
@@ -180,9 +183,9 @@ test('complete business flow across all roles', async ({ page }) => {
   await expect(page.getByText('O‘tdi').filter({ visible: true }).first()).toBeVisible()
 
   // 25. Cross-tenant: this student's session cannot read the sample institution's data
-  const foreign = await page.request.get(`${apiBase}/student/attempts/1`, { headers: { Accept: 'application/json', Referer: 'http://localhost:5173/' } })
+  const foreign = await page.request.get(`${apiBase}/student/attempts/1`, { headers: { Accept: 'application/json', Referer: `${appOrigin}/` } })
   expect([403, 404]).toContain(foreign.status())
-  const ownAttempt = await page.request.get(`${apiBase}/student/attempts/${attemptUrl.split('/').pop()}`, { headers: { Accept: 'application/json', Referer: 'http://localhost:5173/' } })
+  const ownAttempt = await page.request.get(`${apiBase}/student/attempts/${attemptUrl.split('/').pop()}`, { headers: { Accept: 'application/json', Referer: `${appOrigin}/` } })
   expect(ownAttempt.status()).toBe(200)
   await logout(page)
 
