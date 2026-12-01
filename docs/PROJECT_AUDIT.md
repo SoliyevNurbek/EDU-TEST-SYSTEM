@@ -56,9 +56,11 @@ submit — 3 000 requests, 0 failed.
 | Scenario | login p95 | start p95 | autosave p95 | submit p95 | api / MySQL peak RAM |
 | --- | --- | --- | --- | --- | --- |
 | Sign-ins spread over 30 s (typical exam start) | 332 ms | 64 ms | 50 ms | 53 ms | 85 MB / 243 MB |
-| All 200 sign in at the same instant | 13.1 s | 1.8 s | 0.5 s | 0.5 s | 90 MB / 245 MB |
+| All 200 sign in at the same instant (bcrypt cost 12) | 13.1 s | 1.8 s | 0.5 s | 0.5 s | 90 MB / 245 MB |
+| All 200 sign in at the same instant (bcrypt cost 10) | 4.2 s | 2.0 s | 0.7 s | 0.6 s | 92 MB / 244 MB |
 
-The burst case is CPU-bound by bcrypt (cost 12, ~0.25 s per login on 4 vCPU). The first run found
+The burst case is CPU-bound by bcrypt; the cost was lowered from 12 to 10 (OWASP minimum, owner's
+decision) and older hashes are rehashed on the next login. The first run found
 deadlocks: 71 of 200 simultaneous attempt starts failed with 500 (InnoDB gap locks from a locking read on
 `test_attempts`); fixed in `TestAttemptService::start`.
 
