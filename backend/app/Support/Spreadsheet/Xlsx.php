@@ -4,8 +4,6 @@ namespace App\Support\Spreadsheet;
 
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\IOFactory;
-use PhpOffice\PhpSpreadsheet\Reader\Csv as CsvReader;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use ZipArchive;
@@ -27,47 +25,41 @@ final class Xlsx
      */
     public static function read(string $path, string $extension): array
     {
-        $reader = IOFactory::createReader(strtolower($extension) === 'csv' ? 'Csv' : 'Xlsx');
-        $reader->setReadDataOnly(true);
-
-        if ($reader instanceof CsvReader) {
-            $reader->setInputEncoding('UTF-8');
-        }
-
-        $sheet = $reader->load($path)->getActiveSheet();
-        $highestRow = $sheet->getHighestDataRow();
-        $highestColumn = Coordinate::columnIndexFromString($sheet->getHighestDataColumn());
-
-        if ($highestRow - 1 > self::MAX_ROWS) {
-            throw ValidationException::withMessages(['file' => 'The file has more than '.self::MAX_ROWS.' rows.']);
-        }
-
         $header = [];
-        for ($column = 1; $column <= $highestColumn; $column++) {
-            $header[$column] = self::normalizeHeader((string) $sheet->getCell([$column, 1])->getValue());
-        }
-
         $rows = [];
-        for ($line = 2; $line <= $highestRow; $line++) {
-            $row = [];
-            $empty = true;
 
-            foreach ($header as $column => $key) {
-                if ($key === '') {
+        try {
+            foreach (XlsxReader::rows($path, $extension) as $line => $cells) {
+                if ($line - 1 > self::MAX_ROWS) {
+                    throw ValidationException::withMessages(['file' => 'The file has more than '.self::MAX_ROWS.' rows.']);
+                }
+
+                if ($line === 1) {
+                    $header = array_filter(array_map(self::normalizeHeader(...), $cells));
+
                     continue;
                 }
-                $value = $sheet->getCell([$column, $line])->getFormattedValue();
-                $value = $value === '' ? null : trim((string) $value);
-                $row[$key] = $value;
-                $empty = $empty && ($value === null || $value === '');
-            }
 
-            if (! $empty) {
-                $rows[$line] = $row;
+                $row = [];
+                $empty = true;
+
+                foreach ($header as $column => $key) {
+                    $value = isset($cells[$column]) ? trim($cells[$column]) : null;
+                    $row[$key] = $value;
+                    $empty = $empty && ($value === null || $value === '');
+                }
+
+                if (! $empty) {
+                    $rows[$line] = $row;
+                }
             }
+        } catch (RuntimeException) {
+            throw ValidationException::withMessages(['file' => 'The file could not be read. Upload a valid .xlsx or .csv file.']);
         }
 
-        return ['header' => array_values(array_filter($header)), 'rows' => $rows];
+        ksort($header);
+
+        return ['header' => array_values($header), 'rows' => $rows];
     }
 
     /**
