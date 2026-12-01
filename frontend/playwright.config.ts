@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:5173',
     trace: 'retain-on-failure',
+    // Fail fast instead of hanging until the test timeout when an element never becomes actionable.
+    actionTimeout: 20_000,
   },
   projects: [
     { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },

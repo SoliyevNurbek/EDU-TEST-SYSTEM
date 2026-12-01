@@ -40,7 +40,7 @@ async function openCreateDialog(page: Page, path: string) {
 
 async function save(page: Page, toast: RegExp) {
   await page.getByRole('dialog').getByRole('button', { name: 'Saqlash' }).click()
-  await expect(page.getByText(toast).first()).toBeVisible()
+  await expect(page.getByText(toast).filter({ visible: true }).first()).toBeVisible()
 }
 
 test('complete business flow across all roles', async ({ page }) => {
@@ -65,7 +65,7 @@ test('complete business flow across all roles', async ({ page }) => {
   await dialog.getByLabel('Administrator paroli').fill(password)
   await save(page, /Tashkilot qo‘shildi/)
 
-  await page.getByText(`Qabul Akademiyasi ${run}`).first().click()
+  await page.getByText(`Qabul Akademiyasi ${run}`).filter({ visible: true }).first().click()
   await expect(page).toHaveURL(/\/superadmin\/institutions\/\d+$/)
   const planValue = await page.getByLabel('Tarif').locator('option', { hasText: `Tiny ${run}` }).getAttribute('value')
   await page.getByLabel('Tarif').selectOption(planValue!)
@@ -105,7 +105,7 @@ test('complete business flow across all roles', async ({ page }) => {
   await dialog.getByLabel('Email').fill(teacherEmail)
   await dialog.getByLabel('Parol').fill(password)
   await save(page, /O‘qituvchi qo‘shildi/)
-  await page.getByRole('button', { name: 'Fanlar' }).first().click()
+  await page.getByRole('button', { name: 'Fanlar' }).filter({ visible: true }).first().click()
   dialog = page.getByRole('dialog')
   await dialog.getByLabel('Fan').selectOption({ label: 'Matematika (MATH)' })
   await dialog.getByLabel('Guruh').selectOption({ label: 'A-101' })
@@ -154,9 +154,9 @@ test('complete business flow across all roles', async ({ page }) => {
   await page.getByLabel('Guruh').selectOption({ label: 'A-101' })
   await page.getByRole('button', { name: 'Biriktirish' }).click()
   await expect(page.getByText('Guruh: A-101')).toBeVisible()
-  await page.getByRole('button', { name: /E’lon qilish/ }).first().click()
+  await page.getByRole('button', { name: /E’lon qilish/ }).filter({ visible: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'E’lon qilish' }).click()
-  await expect(page.getByText('E’lon qilingan').first()).toBeVisible()
+  await expect(page.getByText('E’lon qilingan').filter({ visible: true }).first()).toBeVisible()
   await logout(page)
 
   // 14–20. Student: notification, take test (autosave, timer), submit, graded result
@@ -165,7 +165,7 @@ test('complete business flow across all roles', async ({ page }) => {
   await page.goto('/student/notifications')
   await expect(page.getByText(`Yangi test: Qabul testi ${run}`)).toBeVisible()
   await page.goto('/student/tests')
-  await page.locator('div.rounded-xl', { hasText: `Qabul testi ${run}` }).first().getByRole('button', { name: /boshlash/i }).click()
+  await page.locator('div.rounded-xl', { hasText: `Qabul testi ${run}` }).filter({ visible: true }).first().getByRole('button', { name: /boshlash/i }).click()
   await expect(page).toHaveURL(/\/student\/attempts\/\d+/)
   const attemptUrl = page.url()
   await expect(page.getByLabel('Qolgan vaqt')).toContainText(/0[45]:\d\d/)
@@ -173,11 +173,11 @@ test('complete business flow across all roles', async ({ page }) => {
   await expect(page.getByText('Saqlandi')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Javob berildi: 1 / 1')).toBeVisible()
-  await page.getByRole('button', { name: 'Yakunlash' }).first().click()
+  await page.getByRole('button', { name: 'Yakunlash' }).filter({ visible: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Yakunlash' }).click()
   await expect(page).toHaveURL(/\/student\/results\/\d+/)
-  await expect(page.getByText('100%').first()).toBeVisible()
-  await expect(page.getByText('O‘tdi').first()).toBeVisible()
+  await expect(page.getByText('100%').filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByText('O‘tdi').filter({ visible: true }).first()).toBeVisible()
 
   // 25. Cross-tenant: this student's session cannot read the sample institution's data
   const foreign = await page.request.get(`${apiBase}/student/attempts/1`, { headers: { Accept: 'application/json', Referer: 'http://localhost:5173/' } })
@@ -189,10 +189,10 @@ test('complete business flow across all roles', async ({ page }) => {
   // 21–23. Teacher analytics and PDF; admin XLSX and PDF
   await login(page, teacherEmail, password)
   await page.goto('/teacher/results')
-  await expect(page.getByText('Qabul Talaba').first()).toBeVisible()
+  await expect(page.getByText('Qabul Talaba').filter({ visible: true }).first()).toBeVisible()
   await page.goto('/teacher/tests')
-  await page.getByText(`Qabul testi ${run}`).first().click()
-  await expect(page.getByText('100.0%').or(page.getByText('100%')).first()).toBeVisible()
+  await page.getByText(`Qabul testi ${run}`).filter({ visible: true }).first().click()
+  await expect(page.getByText('100.0%').or(page.getByText('100%')).filter({ visible: true }).first()).toBeVisible()
   const testPdf = page.waitForEvent('download')
   await page.getByRole('button', { name: 'PDF' }).click()
   expect((await testPdf).suggestedFilename()).toMatch(/\.pdf$/)

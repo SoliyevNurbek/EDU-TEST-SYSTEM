@@ -35,20 +35,20 @@ test('teacher publishes a test and the student takes it', async ({ page }) => {
   await page.getByLabel('Guruh').selectOption({ label: 'M-101' })
   await page.getByRole('button', { name: 'Biriktirish' }).click()
   await expect(page.getByText('Guruh: M-101')).toBeVisible()
-  await page.getByRole('button', { name: /E’lon qilish/ }).first().click()
+  await page.getByRole('button', { name: /E’lon qilish/ }).filter({ visible: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'E’lon qilish' }).click()
-  await expect(page.getByText('E’lon qilingan').first()).toBeVisible()
+  await expect(page.getByText('E’lon qilingan').filter({ visible: true }).first()).toBeVisible()
   await logout(page)
 
   await login(page, 'ST000001')
   await expect(page).toHaveURL(/\/student$/)
   await page.goto('/student/tests')
-  const card = page.locator('div.rounded-xl', { hasText: title }).first()
+  const card = page.locator('div.rounded-xl', { hasText: title }).filter({ visible: true }).first()
   await card.getByRole('button', { name: /boshlash/i }).click()
   await expect(page).toHaveURL(/\/student\/attempts\/\d+/)
 
   for (let question = 0; question < 3; question += 1) {
-    await page.getByRole('radio').first().click()
+    await page.getByRole('radio').filter({ visible: true }).first().click()
     await expect(page.getByText('Saqlandi')).toBeVisible()
     if (question < 2) await page.getByRole('button', { name: /Keyingi/ }).click()
   }
@@ -57,11 +57,11 @@ test('teacher publishes a test and the student takes it', async ({ page }) => {
   await page.reload()
   await expect(page.getByText('Javob berildi: 3 / 3')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Yakunlash' }).first().click()
+  await page.getByRole('button', { name: 'Yakunlash' }).filter({ visible: true }).first().click()
   await page.getByRole('dialog').getByRole('button', { name: 'Yakunlash' }).click()
   await expect(page).toHaveURL(/\/student\/results\/\d+/)
   await expect(page.getByText(title)).toBeVisible()
-  await expect(page.getByText(/%$/).first()).toBeVisible()
+  await expect(page.getByText(/%$/).filter({ visible: true }).first()).toBeVisible()
 })
 
 test('a student cannot open another role’s area', async ({ page }) => {
