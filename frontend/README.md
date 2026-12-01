@@ -6,7 +6,7 @@ the shared auth pages, and talks to the backend only through the REST API `/api/
 ## Stack
 
 React 19, TypeScript, Vite, Tailwind CSS 4 with shadcn/ui-style components (`src/components/ui`),
-React Router 7, TanStack Query 5, React Hook Form + Zod, Axios, Lucide icons, Recharts.
+React Router 7, TanStack Query 5, React Hook Form + Zod, Lucide icons. HTTP is a small fetch wrapper and charts are dependency-free SVG/CSS.
 
 ## Setup
 
@@ -32,7 +32,7 @@ src/
   apps/         superadmin/, admin/, teacher/, student/  — pages per role
   features/     auth, institutions, academics, students, tests, attempts, results — API calls + schemas
   components/   ui/ (design system), shared/ (CrudPage, states, confirm, results), tables/, forms/, charts/
-  services/api  axios client (cookies, XSRF, 419 retry, error mapping), resource helper
+  services/api  fetch client (cookies, XSRF, 419 retry, timeout, error mapping), resource helper
   hooks/ lib/ types/ styles/ test/
 ```
 

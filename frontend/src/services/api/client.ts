@@ -1,37 +1,5 @@
-import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { env } from '@/lib/env'
 import type { ApiErrorBody } from '@/types/api'
-
-/**
- * Axios instance for /api/v1. Authentication is the Sanctum session cookie:
- * credentials are always sent and the XSRF-TOKEN cookie is echoed as a header,
- * also across subdomains (app.* -> api.*). No token is kept in localStorage.
- */
-export const api = axios.create({
-  baseURL: env.apiUrl,
-  withCredentials: true,
-  withXSRFToken: true,
-  xsrfCookieName: 'XSRF-TOKEN',
-  xsrfHeaderName: 'X-XSRF-TOKEN',
-  headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-  timeout: 30000,
-})
-
-let csrfRequest: Promise<unknown> | null = null
-
-/** Obtains the CSRF cookie once per page load (and again after a 419). */
-export function ensureCsrfCookie(force = false): Promise<unknown> {
-  if (!csrfRequest || force) {
-    csrfRequest = axios
-      .get(`${env.apiBaseUrl}/sanctum/csrf-cookie`, { withCredentials: true, headers: { Accept: 'application/json' } })
-      .catch((error) => {
-        csrfRequest = null
-        throw error
-      })
-  }
-
-  return csrfRequest
-}
 
 export class ApiError extends Error {
   readonly status: number
@@ -53,56 +21,147 @@ export class ApiError extends Error {
   }
 }
 
-type RetriableConfig = AxiosRequestConfig & { _csrfRetried?: boolean }
+type QueryValue = string | number | boolean | null | undefined
 
-const unsafeMethods = ['post', 'put', 'patch', 'delete']
+export interface RequestOptions {
+  params?: Record<string, unknown>
+  headers?: Record<string, string>
+  responseType?: 'json' | 'blob'
+  /** Statuses that resolve instead of throwing (default: 2xx). */
+  validateStatus?: (status: number) => boolean
+}
 
-api.interceptors.request.use(async (config) => {
-  if (unsafeMethods.includes((config.method ?? 'get').toLowerCase())) {
-    await ensureCsrfCookie()
+export interface ApiResponse<T> {
+  data: T
+  status: number
+}
+
+const timeoutMs = 30_000
+const unsafeMethods = ['POST', 'PUT', 'PATCH', 'DELETE']
+
+let csrfRequest: Promise<unknown> | null = null
+
+/** Obtains the CSRF cookie once per page load (and again after a 419). */
+export function ensureCsrfCookie(force = false): Promise<unknown> {
+  if (!csrfRequest || force) {
+    csrfRequest = fetch(`${env.apiBaseUrl}/sanctum/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } })
+      .then((response) => {
+        if (!response.ok) throw new ApiError(response.status, `So‘rov bajarilmadi (${response.status}).`)
+
+        return response
+      })
+      .catch((error) => {
+        csrfRequest = null
+        throw error
+      })
   }
 
-  return config
-})
+  return csrfRequest
+}
 
-api.interceptors.response.use(
-  (response) => response,
-  async (error: AxiosError<ApiErrorBody>) => {
-    const config = error.config as RetriableConfig | undefined
-    const status = error.response?.status ?? 0
+function readCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))
 
-    if (status === 419 && config && !config._csrfRetried) {
-      config._csrfRetried = true
-      await ensureCsrfCookie(true)
+  return match ? decodeURIComponent(match[1]) : null
+}
 
-      return api.request(config)
-    }
+function buildUrl(path: string, params?: Record<string, unknown>): string {
+  const url = /^https?:\/\//.test(path) ? path : `${env.apiUrl}${path}`
+  const search = new URLSearchParams()
 
-    if (status === 401 && !config?.url?.endsWith('/auth/me')) {
-      window.dispatchEvent(new CustomEvent('auth:expired'))
-    }
+  for (const [key, value] of Object.entries(params ?? {})) {
+    if (value !== undefined && value !== null) search.append(key, String(value as QueryValue))
+  }
 
-    let body = error.response?.data as ApiErrorBody | Blob | undefined
+  const query = search.toString()
 
-    // File downloads use responseType "blob", so error bodies arrive as a Blob.
-    if (body instanceof Blob) {
-      try {
-        body = JSON.parse(await body.text()) as ApiErrorBody
-      } catch {
-        body = undefined
-      }
-    }
+  return query ? `${url}${url.includes('?') ? '&' : '?'}${query}` : url
+}
 
-    const message =
-      body && typeof body === 'object' && 'message' in body && body.message
-        ? body.message
-        : status === 0
-          ? 'Server bilan aloqa yo‘q. Internet aloqasini tekshiring.'
-          : `So‘rov bajarilmadi (${status}).`
+async function readBody(response: Response, responseType: RequestOptions['responseType']): Promise<unknown> {
+  if (responseType === 'blob' && response.ok) return response.blob()
 
-    return Promise.reject(new ApiError(status, message, body?.errors ?? {}))
-  },
-)
+  const text = await response.text()
+  if (!text) return ''
+
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return text
+  }
+}
+
+function toApiError(status: number, body: unknown): ApiError {
+  const errorBody = body && typeof body === 'object' ? (body as ApiErrorBody) : undefined
+  const message = errorBody?.message
+    ? errorBody.message
+    : status === 0
+      ? 'Server bilan aloqa yo‘q. Internet aloqasini tekshiring.'
+      : `So‘rov bajarilmadi (${status}).`
+
+  return new ApiError(status, message, errorBody?.errors ?? {})
+}
+
+/**
+ * Minimal fetch client for /api/v1. Authentication is the Sanctum session cookie:
+ * credentials are always sent and the XSRF-TOKEN cookie is echoed as a header,
+ * also across subdomains (app.* -> api.*). No token is kept in localStorage.
+ */
+async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}, csrfRetried = false): Promise<ApiResponse<T>> {
+  if (unsafeMethods.includes(method)) await ensureCsrfCookie()
+
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...options.headers }
+  const xsrf = readCookie('XSRF-TOKEN')
+  if (xsrf) headers['X-XSRF-TOKEN'] = xsrf
+
+  let payload: BodyInit | undefined
+  if (body instanceof FormData || body instanceof Blob) {
+    payload = body
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+
+  // Timeout via a race rather than an AbortSignal: a signal from another realm (jsdom in tests) is rejected by fetch.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), timeoutMs)
+  })
+  let response: Response
+
+  try {
+    response = await Promise.race([fetch(buildUrl(path, options.params), { method, headers, body: payload, credentials: 'include' }), timeout])
+  } catch {
+    throw toApiError(0, undefined)
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (response.status === 419 && !csrfRetried) {
+    await ensureCsrfCookie(true)
+
+    return request<T>(method, path, body, options, true)
+  }
+
+  if (response.status === 401 && !path.endsWith('/auth/me')) {
+    window.dispatchEvent(new CustomEvent('auth:expired'))
+  }
+
+  const data = await readBody(response, options.responseType)
+
+  const accepted = options.validateStatus ? options.validateStatus(response.status) : response.ok
+  if (!accepted) throw toApiError(response.status, data)
+
+  return { data: data as T, status: response.status }
+}
+
+export const api = {
+  get: <T = unknown>(path: string, options?: RequestOptions) => request<T>('GET', path, undefined, options),
+  delete: <T = unknown>(path: string, options?: RequestOptions) => request<T>('DELETE', path, undefined, options),
+  post: <T = unknown>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options),
+  put: <T = unknown>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PUT', path, body, options),
+  patch: <T = unknown>(path: string, body?: unknown, options?: RequestOptions) => request<T>('PATCH', path, body, options),
+}
 
 /** Query-string params in the shared list contract (?search, ?filter[x], ?sort, ?page, ?per_page). */
 export interface ListParams {

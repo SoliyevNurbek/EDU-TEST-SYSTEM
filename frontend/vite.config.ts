@@ -21,7 +21,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined
           if (/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) return 'react'
-          if (/node_modules\/(@tanstack|axios|zod|react-hook-form|@hookform)\//.test(id)) return 'data'
+          if (/node_modules\/(@tanstack|zod|react-hook-form|@hookform)\//.test(id)) return 'data'
 
           return undefined
         },
