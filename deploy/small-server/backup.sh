@@ -4,6 +4,7 @@
 # A computer can download them automatically: windows/edutest-backup.ps1 with
 # setup-backup-access.sh. A backup on the same disk does not survive losing the server.
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")"
 
 backup_dir="${BACKUP_DIR:-/var/backups/edutest}"

@@ -24,8 +24,12 @@ https://test.example.uz  ──►  web (Caddy: HTTPS, SPA files, proxy)
 4. Updates: `./deploy.sh` (git pull, rebuild, migrations, seed of roles/plans; data is kept).
 5. `./check.sh` reports containers, HTTP, disk, memory and backup age; run it a few days before an
    exam period. `./backup.sh` / `./restore.sh <db.sql.gz> [files.tar.gz]` cover the database and the
-   uploaded files (question images, imports) in `/var/backups/edutest` (14 days). Copy backups off the
-   server as well.
+   uploaded files (question images, imports) in `/var/backups/edutest` (14 days).
+6. Copies on your own Windows computer: run
+   `powershell -ExecutionPolicy Bypass -File deploy\small-server\windows\edutest-backup.ps1 -Install -Server <ip>`,
+   then the printed `bash setup-backup-access.sh "<key>"` once on the server as root. A scheduled task then
+   downloads new backups daily at 12:00 and at sign-in into `Documents\EduTest-zaxira` (90 days) and shows
+   a warning after 3 days without a download. The server account can only read that folder over SFTP.
 
 Idle memory measured in CI: ~380 MB in total (MySQL ~230 MB, api ~40 MB, worker and scheduler ~45 MB
 each, Caddy ~11 MB, Redis ~4 MB). The `Small server` workflow deploys it with `deploy.sh` and checks
