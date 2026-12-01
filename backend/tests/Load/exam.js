@@ -1,6 +1,7 @@
 // k6 scenario: every seeded student signs in through the SPA cookie flow at
 // once, opens the test, autosaves one answer per question with short think
 // times and submits. Run with: k6 run -e API=http://localhost:8080 exam.js
+// (RAMP_SECONDS spreads the sign-ins; 0 = everyone at the same instant).
 import http from 'k6/http'
 import { check, fail, sleep } from 'k6'
 
@@ -8,6 +9,7 @@ const data = JSON.parse(open('./seed.json'))
 const api = __ENV.API || 'http://localhost:8080'
 const spa = __ENV.SPA || 'http://localhost:5173'
 const thinkSeconds = Number(__ENV.THINK_SECONDS || 2)
+const rampSeconds = Number(__ENV.RAMP_SECONDS || 0)
 
 const p95 = (ms) => [`p(95)<${ms}`]
 
@@ -39,6 +41,8 @@ const json = (extra = {}) => headers({ 'Content-Type': 'application/json', ...ex
 
 export default function () {
   const login = data.students[__VU - 1]
+  // Spread sign-ins over the ramp window, as students arriving for an exam do.
+  if (rampSeconds > 0) sleep(Math.random() * rampSeconds)
 
   http.get(`${api}/sanctum/csrf-cookie`, { headers: headers(), tags: { name: 'csrf' } })
   let response = http.post(`${api}/api/v1/auth/login`, JSON.stringify({ login, password: data.password }), { headers: json(), tags: { name: 'login' } })

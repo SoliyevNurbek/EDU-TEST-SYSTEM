@@ -12,6 +12,9 @@ on:
       think_seconds:
         description: Max random pause between answers (seconds)
         default: '2'
+      ramp_seconds:
+        description: Spread sign-ins over this many seconds (0 = all at once)
+        default: '30'
 
 defaults:
   run:
@@ -59,8 +62,9 @@ jobs:
       - name: Run k6
         run: |
           (while true; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' >> "$RUNNER_TEMP/stats.txt"; sleep 2; done) &
-          docker run --rm --network host -v "$PWD/tests/Load:/scripts" -w /scripts grafana/k6:0.54.0 run \
-            --summary-export summary.json -e API=http://localhost:8080 -e THINK_SECONDS="${{ inputs.think_seconds }}" exam.js
+          docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/tests/Load:/scripts" -w /scripts grafana/k6:0.54.0 run \
+            --summary-export summary.json -e API=http://localhost:8080 \
+            -e THINK_SECONDS="${{ inputs.think_seconds }}" -e RAMP_SECONDS="${{ inputs.ramp_seconds }}" exam.js
 
       - name: Report
         if: always()
@@ -92,6 +96,6 @@ jobs:
               print(f'| {name} | {mib:.0f} |')
           PY
 
-      - name: Container logs
-        if: failure()
-        run: docker compose logs --no-color --tail=200
+      - name: Server errors
+        if: always()
+        run: docker compose logs --no-color api worker | grep -iE 'production\.(error|critical)|SQLSTATE|exception' | cut -c1-600 | sort | uniq -c | sort -rn | head -20 || true

@@ -40,13 +40,14 @@ class TestAttemptService
         $attempt = DB::transaction(function () use ($test, $student, $ipAddress, $userAgent) {
             // Serializes concurrent starts by the same student (two devices, double tap):
             // the second request waits, then finds and resumes the attempt the first created.
+            // This row lock is the only one needed: a locking read on test_attempts would
+            // take InnoDB gap locks shared across students and deadlock their inserts.
             User::query()->whereKey($student->id)->lockForUpdate()->first();
 
             $active = TestAttempt::query()
                 ->where('test_id', $test->id)
                 ->where('student_id', $student->id)
                 ->where('status', AttemptStatus::InProgress->value)
-                ->lockForUpdate()
                 ->first();
 
             if ($active && ! $active->hasExpired()) {
@@ -90,7 +91,7 @@ class TestAttemptService
                 'user_agent' => $userAgent !== null ? mb_substr($userAgent, 0, 255) : null,
                 'last_activity_at' => now(),
             ]);
-        });
+        }, attempts: 3);
 
         if ($attempt->wasRecentlyCreated) {
             $this->audit->record('attempt.started', $attempt, ['test_id' => $test->id], $student);
