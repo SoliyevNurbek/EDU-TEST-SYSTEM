@@ -50,6 +50,9 @@ cat > /etc/cron.d/edutest-backup <<'CRON'
 30 3 * * * root [ -x /opt/edutest/deploy/small-server/backup.sh ] && /opt/edutest/deploy/small-server/backup.sh >> /var/log/edutest-backup.log 2>&1
 CRON
 
+echo "==> Read-only backup download account"
+bash "$(dirname "$0")/setup-backup-access.sh" 2> /dev/null || echo "  (run setup-backup-access.sh from the cloned repository later)"
+
 echo
 echo "Done. Next:"
 echo "  git clone <repository-url> /opt/edutest"

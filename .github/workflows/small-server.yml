@@ -92,6 +92,28 @@ jobs:
           test "$(sql "SELECT name FROM users WHERE email = 'root@small.test'")" = "Platform Superadmin"
           docker compose exec -T api cat storage/app/smoke.txt | grep -q kept
 
+      - name: Computer downloads backups over read-only SFTP
+        run: |
+          set -euo pipefail
+          sudo apt-get install -yq openssh-server > /dev/null
+          sudo systemctl start ssh
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/pc_key"
+          sudo bash setup-backup-access.sh "$(cat "$RUNNER_TEMP/pc_key.pub")"
+          sudo BACKUP_DIR=/var/backups/edutest ./backup.sh
+          sudo ls -l /var/backups/edutest
+          pull() { pwsh -NoProfile -File windows/edutest-backup.ps1 -Server localhost -Destination "$RUNNER_TEMP/pc"             -KeyFile "$RUNNER_TEMP/pc_key" -KnownHostsFile "$RUNNER_TEMP/known_hosts"; }
+          pull | tee "$RUNNER_TEMP/pull1.txt"
+          grep -q 'ok: 2 new file' "$RUNNER_TEMP/pull1.txt"
+          gzip -t "$RUNNER_TEMP"/pc/edutest-db-*.sql.gz
+          zcat "$RUNNER_TEMP"/pc/edutest-db-*.sql.gz | grep -q 'CREATE TABLE `users`'
+          pull | tee "$RUNNER_TEMP/pull2.txt"
+          grep -q 'ok: 0 new file' "$RUNNER_TEMP/pull2.txt"
+          sftp_as() { sftp -b - -i "$RUNNER_TEMP/pc_key" -o BatchMode=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" edutest-backup@localhost; }
+          if echo 'put /etc/hostname x' | sftp_as; then echo 'upload was allowed'; exit 1; fi
+          if ssh -i "$RUNNER_TEMP/pc_key" -o BatchMode=yes -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts" edutest-backup@localhost id 2>/dev/null; then echo 'shell was allowed'; exit 1; fi
+          echo 'ls /' | sftp_as | tee "$RUNNER_TEMP/root.txt"
+          if grep -qE '(^|/)(etc|home|opt)$' "$RUNNER_TEMP/root.txt"; then echo 'chroot not applied'; exit 1; fi
+
       - name: Redeploy keeps data
         run: |
           ./deploy.sh --no-pull
