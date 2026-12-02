@@ -10,6 +10,7 @@
         start.ps1 -Hostname test.example.uz   permanent link on your domain (domain must be on Cloudflare)
         start.ps1 -QuickTunnel  back to a random *.trycloudflare.com link
         stop.ps1                stop
+        backup.ps1              backup now (-List, -Restore <zip>); a daily one is made automatically
 
     Data lives in MySQL 8.4 (D:\Tools\mysql), data folder deploy\this-computer\data\mysql.
     Databases: edutest (this site), edutest_dev (development), edutest_test (tests).

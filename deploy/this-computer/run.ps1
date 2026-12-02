@@ -1,6 +1,7 @@
 <#
     Keeps EDU Test running on this computer: MySQL, php-cgi workers, Caddy, queue worker,
-    scheduler and a Cloudflare quick tunnel (public https://*.trycloudflare.com link).
+    scheduler and a Cloudflare quick tunnel (public https://*.trycloudflare.com link),
+    plus a daily backup (backup.ps1).
     Restarts anything that stops. Started hidden by start.ps1 or the logon task;
     stop.ps1 stops everything.
 #>
@@ -114,8 +115,23 @@ Wait-MySql
 foreach ($name in @($children.Keys | Where-Object { $_ -ne 'mysql' })) { Start-Child $name }
 Save-Pids
 
+# Daily backup (backup.ps1 -Daily does nothing when the newest is less than a day old).
+# First check 10 minutes after start, then every hour.
+$backup = $null
+$nextBackupCheck = (Get-Date).AddMinutes(10)
+function Start-DailyBackup {
+    if ($script:backup -and -not $script:backup.HasExited) { return }
+    $script:backup = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $here 'backup.ps1')`"", '-Daily') `
+        -RedirectStandardOutput (Join-Path $logs 'backup.out.log') -RedirectStandardError (Join-Path $logs 'backup.err.log')
+}
+
 while ($true) {
     Start-Sleep -Seconds 3
+    if ((Get-Date) -ge $nextBackupCheck) {
+        $nextBackupCheck = (Get-Date).AddHours(1)
+        try { Start-DailyBackup } catch { Write-RunLog "backup could not start: $_" }
+    }
     $changed = $false
     foreach ($name in @($children.Keys)) {
         if ($processes[$name].HasExited) {
