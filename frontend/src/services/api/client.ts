@@ -39,12 +39,35 @@ export interface ApiResponse<T> {
 const timeoutMs = 30_000
 const unsafeMethods = ['POST', 'PUT', 'PATCH', 'DELETE']
 
+// A tunnel or proxy reconnecting takes ~15 s; only requests that are safe to send twice are retried.
+const retryDelaysMs = [1_000, 2_000, 4_000, 6_000, 8_000]
+const gatewayStatuses = [502, 504, 530]
+
 let csrfRequest: Promise<unknown> | null = null
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Re-sends on a network failure (fetch TypeError) or a gateway status; timeouts are not retried. */
+async function withRetry(send: () => Promise<Response>): Promise<Response> {
+  for (let attempt = 0; ; attempt += 1) {
+    const last = attempt >= retryDelaysMs.length
+    try {
+      const response = await send()
+      if (last || !gatewayStatuses.includes(response.status)) return response
+    } catch (error) {
+      if (last || !(error instanceof TypeError)) throw error
+    }
+    await sleep(retryDelaysMs[attempt])
+  }
+}
 
 /** Obtains the CSRF cookie once per page load (and again after a 419). */
 export function ensureCsrfCookie(force = false): Promise<unknown> {
   if (!csrfRequest || force) {
-    csrfRequest = fetch(`${env.apiBaseUrl}/sanctum/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } })
+    csrfRequest = withRetry(() => fetch(`${env.apiBaseUrl}/sanctum/csrf-cookie`, { credentials: 'include', headers: { Accept: 'application/json' } }))
+      .catch(() => {
+        throw toApiError(0, undefined)
+      })
       .then((response) => {
         if (!response.ok) throw new ApiError(response.status, `So‘rov bajarilmadi (${response.status}).`)
 
@@ -97,7 +120,9 @@ function toApiError(status: number, body: unknown): ApiError {
     ? errorBody.message
     : status === 0
       ? 'Server bilan aloqa yo‘q. Internet aloqasini tekshiring.'
-      : `So‘rov bajarilmadi (${status}).`
+      : status === 503 || gatewayStatuses.includes(status)
+        ? 'Server vaqtincha javob bermayapti. Birozdan keyin qayta urinib ko‘ring.'
+        : `So‘rov bajarilmadi (${status}).`
 
   return new ApiError(status, message, errorBody?.errors ?? {})
 }
@@ -123,18 +148,23 @@ async function request<T>(method: string, path: string, body?: unknown, options:
   }
 
   // Timeout via a race rather than an AbortSignal: a signal from another realm (jsdom in tests) is rejected by fetch.
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timeout')), timeoutMs)
-  })
+  const send = async (): Promise<Response> => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), timeoutMs)
+    })
+    try {
+      return await Promise.race([fetch(buildUrl(path, options.params), { method, headers, body: payload, credentials: 'include' }), timeout])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
   let response: Response
 
   try {
-    response = await Promise.race([fetch(buildUrl(path, options.params), { method, headers, body: payload, credentials: 'include' }), timeout])
+    response = method === 'GET' ? await withRetry(send) : await send()
   } catch {
     throw toApiError(0, undefined)
-  } finally {
-    clearTimeout(timer)
   }
 
   if (response.status === 419 && !csrfRetried) {

@@ -62,6 +62,41 @@ describe('api client', () => {
     expect(csrfCalls).toBeGreaterThanOrEqual(1)
   })
 
+  it('retries a GET while the gateway is briefly unreachable', async () => {
+    let calls = 0
+    server.use(
+      http.get(apiUrl('/items'), () => {
+        calls += 1
+        if (calls === 1) return HttpResponse.error()
+        if (calls === 2) return new HttpResponse('origin down', { status: 530 })
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+
+    const response = await api.get('/items')
+
+    expect(response.status).toBe(200)
+    expect(calls).toBe(3)
+  }, 10_000)
+
+  it('never re-sends a write after a network failure and explains it', async () => {
+    document.cookie = 'XSRF-TOKEN=abc; path=/'
+    let calls = 0
+    server.use(
+      http.get(csrfUrl, () => new HttpResponse(null, { status: 204 })),
+      http.post(apiUrl('/items'), () => {
+        calls += 1
+        return HttpResponse.error()
+      }),
+    )
+
+    const error = await api.post('/items', { name: 'x' }).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).message).toBe('Server bilan aloqa yo‘q. Internet aloqasini tekshiring.')
+    expect(calls).toBe(1)
+  })
+
   it('turns a 422 into an ApiError with field errors', async () => {
     server.use(
       http.get(csrfUrl, () => new HttpResponse(null, { status: 204 })),
