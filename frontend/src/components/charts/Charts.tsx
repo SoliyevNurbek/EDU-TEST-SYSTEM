@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type * as React from 'react'
 import { EmptyState } from '@/components/shared/states'
-import { cn } from '@/lib/utils'
+import { cn, formatDayShort } from '@/lib/utils'
 import type { DailyPoint } from '@/types/api'
 
 /**
@@ -52,7 +52,7 @@ export function DailyTrendChart({ data, height = 240 }: { data: DailyPoint[]; he
 
   if (data.length === 0) return <EmptyState title="Bu davrda natijalar yo‘q" className="py-10" />
 
-  const points = data.map((point) => ({ ...point, label: new Date(point.day).toLocaleDateString('uz-UZ', { day: '2-digit', month: 'short' }) }))
+  const points = data.map((point) => ({ ...point, label: formatDayShort(point.day) }))
   const ticks = niceTicks(Math.max(...points.map((point) => point.results)))
   const top = ticks[ticks.length - 1]
   const plotHeight = height - 24

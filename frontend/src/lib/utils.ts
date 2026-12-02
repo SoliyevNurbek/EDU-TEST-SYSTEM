@@ -5,16 +5,29 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
 }
 
-const dateTime = new Intl.DateTimeFormat('uz-UZ', { dateStyle: 'medium', timeStyle: 'short' })
-const dateOnly = new Intl.DateTimeFormat('uz-UZ', { dateStyle: 'medium' })
 const number = new Intl.NumberFormat('uz-UZ')
 
-export function formatDateTime(value?: string | null): string {
-  return value ? dateTime.format(new Date(value)) : '—'
+// Browsers ship incomplete Uzbek date data (e.g. "2026 M12 1"), so dates are formatted by hand.
+const months = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr']
+
+/** "1-dekabr, 2026" in the browser's time zone. */
+export function formatDate(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return `${date.getDate()}-${months[date.getMonth()]}, ${date.getFullYear()}`
 }
 
-export function formatDate(value?: string | null): string {
-  return value ? dateOnly.format(new Date(value)) : '—'
+/** "1-dekabr, 2026, 14:05" in the browser's time zone. */
+export function formatDateTime(value?: string | null): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  return `${formatDate(value)}, ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+}
+
+/** "1-dek" for compact chart labels. */
+export function formatDayShort(value: string): string {
+  const date = new Date(value)
+  return `${date.getDate()}-${months[date.getMonth()].slice(0, 3)}`
 }
 
 export function formatNumber(value?: number | null): string {
