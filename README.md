@@ -24,8 +24,7 @@ database or backend code; the backend has no knowledge of the frontend's design.
 # 1. Backend — http://localhost:8000
 cd backend
 composer install
-cp .env.example .env && php artisan key:generate
-touch database/database.sqlite
+cp .env.example .env && php artisan key:generate   # MySQL 8.4: set DB_USERNAME / DB_PASSWORD
 php artisan migrate --seed        # APP_ENV=local also seeds a sample institution
 php artisan serve
 

@@ -70,7 +70,7 @@ deadlocks: 71 of 200 simultaneous attempt starts failed with 500 (InnoDB gap loc
   `Docker smoke (compose)` job boots the full production stack (api, worker, scheduler, MySQL, Redis),
   checks PHP extensions against `composer.lock`, seeds, logs in through the SPA cookie flow and reads
   `/api/v1/superadmin/health`.
-- Locally the suite runs on SQLite; CI runs it on MySQL 8.4.
+- The suite runs on MySQL 8.4 locally (database `edutest_test`) and in CI.
 - Load numbers come from a GitHub-hosted runner (4 vCPU, everything on one VM, default compose
   tuning); they are a baseline for regressions, not a capacity guarantee for a production host.
 - `.xlsx` import reads stored cell values only (number formats such as dates are not applied); the

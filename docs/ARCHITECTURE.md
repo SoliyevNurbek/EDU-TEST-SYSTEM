@@ -34,6 +34,6 @@ The SPA keeps unsaved answers locally during outages and resends them, using the
 
 ## Data and infrastructure
 
-- MySQL 8.4 (UTF8MB4) in production, SQLite for local quick start and CI matrix.
+- MySQL 8.4 (UTF8MB4) everywhere: development (`edutest_dev`), tests (`edutest_test`), production.
 - Redis 7 for cache, sessions and queues.
 - Separate images: backend (nginx + php-fpm, also used for worker and scheduler) and frontend (nginx static).

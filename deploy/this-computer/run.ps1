@@ -1,5 +1,5 @@
 <#
-    Keeps EDU Test running on this computer: php-cgi workers, Caddy, queue worker,
+    Keeps EDU Test running on this computer: MySQL, php-cgi workers, Caddy, queue worker,
     scheduler and a Cloudflare quick tunnel (public https://*.trycloudflare.com link).
     Restarts anything that stops. Started hidden by start.ps1 or the logon task;
     stop.ps1 stops everything.
@@ -47,13 +47,21 @@ $phpIni = @('-d', 'zend_extension=opcache', '-d', 'opcache.enable=1', '-d', 'opc
     '-d', 'memory_limit=256M', '-d', 'upload_max_filesize=20M', '-d', 'post_max_size=25M', '-d', 'expose_php=0')
 
 $children = [ordered] @{}
+# MySQL first: the others need it (Start-MySql waits until it answers).
+$children['mysql'] = @{ File = $settings.Mysqld; Args = @("--defaults-file=$($settings.MysqlConfig)"); Dir = $runtime }
 for ($i = 1; $i -le $workers; $i++) {
     $children["php$i"] = @{ File = $phpCgi; Args = @('-b', "127.0.0.1:$(9100 + $i)") + $phpIni; Dir = Join-Path $backend 'public' }
 }
 $children['caddy'] = @{ File = $settings.Caddy; Args = @('run', '--config', (Join-Path $here 'Caddyfile'), '--adapter', 'caddyfile'); Dir = $here }
 $children['queue'] = @{ File = $php; Args = $phpIni + @('artisan', 'queue:work', '--env=production', '--sleep=3', '--tries=3', '--backoff=10', '--max-time=3600', '--memory=128'); Dir = $backend }
 $children['scheduler'] = @{ File = $php; Args = $phpIni + @('artisan', 'schedule:work', '--env=production'); Dir = $backend }
-$children['tunnel'] = @{ File = $settings.Cloudflared; Args = @('tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', "http://127.0.0.1:$port"); Dir = $here }
+# A named tunnel (start.ps1 -Hostname) gives a permanent link; otherwise a random quick-tunnel link.
+$tunnelFile = Join-Path $runtime 'tunnel.json'
+$named = $null
+if (Test-Path $tunnelFile) { $named = Get-Content $tunnelFile -Raw | ConvertFrom-Json }
+$tunnelArgs = @('tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', "http://127.0.0.1:$port")
+if ($named) { $tunnelArgs += @('run', '--credentials-file', $named.Credentials, $named.Name) }
+$children['tunnel'] = @{ File = $settings.Cloudflared; Args = $tunnelArgs; Dir = $here }
 
 $processes = @{}
 
@@ -76,17 +84,34 @@ function Update-TunnelUrl {
     if (Test-Path $urlFile) { return }
     $log = Join-Path $logs 'tunnel.log'
     if (-not (Test-Path $log)) { return }
-    $match = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -Last 1
-    if (-not $match) { return }
-    $url = $match.Matches[0].Value
+    if ($named) {
+        if (-not (Select-String -Path $log -Pattern 'Registered tunnel connection' -Quiet)) { return }
+        $url = "https://$($named.Hostname)"
+    }
+    else {
+        $match = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -Last 1
+        if (-not $match) { return }
+        $url = $match.Matches[0].Value
+    }
     Set-EnvValue 'APP_URL' $url
     Set-EnvValue 'FRONTEND_URL' $url
     Set-Content -Path $urlFile -Value $url -Encoding ASCII
     Write-RunLog "public link: $url"
 }
 
+function Wait-MySql {
+    for ($i = 0; $i -lt 90; $i++) {
+        & $settings.MysqlAdmin "--defaults-file=$($settings.MysqlConfig)" ping --silent 2> $null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return }
+        Start-Sleep -Seconds 1
+    }
+    Write-RunLog 'mysql did not answer within 90 s (see logs\mysql.err)'
+}
+
 Write-RunLog 'starting'
-foreach ($name in $children.Keys) { Start-Child $name }
+Start-Child 'mysql'
+Wait-MySql
+foreach ($name in @($children.Keys | Where-Object { $_ -ne 'mysql' })) { Start-Child $name }
 Save-Pids
 
 while ($true) {

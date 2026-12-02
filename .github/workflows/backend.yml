@@ -18,12 +18,8 @@ defaults:
 
 jobs:
   test:
-    name: Tests (${{ matrix.database }})
+    name: Tests (MySQL 8.4)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        database: [sqlite, mysql]
     services:
       mysql:
         image: mysql:8.4
@@ -35,10 +31,10 @@ jobs:
           --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
           --health-interval=10s --health-timeout=5s --health-retries=10
     env:
-      DB_CONNECTION: ${{ matrix.database }}
+      DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
-      DB_DATABASE: ${{ matrix.database == 'mysql' && 'edutest_test' || ':memory:' }}
+      DB_DATABASE: edutest_test
       DB_USERNAME: root
       DB_PASSWORD: root
     steps:
@@ -47,7 +43,7 @@ jobs:
         with:
           php-version: '8.3'
           coverage: none
-          extensions: mbstring, pdo_sqlite, pdo_mysql, redis
+          extensions: mbstring, pdo_mysql, redis
       - uses: actions/cache@v4
         with:
           path: backend/vendor

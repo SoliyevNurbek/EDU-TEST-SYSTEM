@@ -27,7 +27,7 @@ USER root
 # vendor stage installs with --ignore-platform-reqs, CI checks the result.
 # mbstring: native instead of the much slower symfony polyfill.
 RUN install-php-extensions gd mbstring
-RUN rm -rf tests .env .env.* database/database.sqlite \
+RUN rm -rf tests .env .env.* \
     && mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 USER www-data

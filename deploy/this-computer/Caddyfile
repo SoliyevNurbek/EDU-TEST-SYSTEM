@@ -11,6 +11,14 @@
 	bind 127.0.0.1
 	encode zstd gzip
 
+	log {
+		output file runtime/logs/access.log {
+			roll_size 10MiB
+			roll_keep 3
+		}
+		format json
+	}
+
 	header {
 		-Server
 		X-Content-Type-Options "nosniff"

@@ -6,15 +6,15 @@ grading, rankings, reports, audit logging and subscriptions.
 
 ## Requirements
 
-PHP 8.3 (mbstring, pdo_mysql or pdo_sqlite, redis), Composer 2, MySQL 8.4 and Redis 7 in production.
+PHP 8.3 (mbstring, pdo_mysql, redis), Composer 2, MySQL 8.4 (development, tests and production), Redis 7 in production.
 
 ## Setup
 
 ```bash
 composer install
-cp .env.example .env
+cp .env.example .env                     # set DB_USERNAME / DB_PASSWORD
 php artisan key:generate
-touch database/database.sqlite          # local quick start; use MySQL in production
+# MySQL databases: edutest_dev (app) and edutest_test (tests)
 php artisan migrate --seed
 php artisan serve                        # http://localhost:8000
 php artisan queue:work                   # notifications
@@ -80,7 +80,7 @@ php artisan test            # 47 feature tests
 vendor/bin/pint --test
 ```
 
-CI runs the suite on SQLite and MySQL 8.4 (`.github/workflows/ci.yml`).
+Tests run on MySQL 8.4 (database `edutest_test`); CI uses a `mysql:8.4` service (`.github/workflows/ci.yml`).
 
 ## Docker
 
